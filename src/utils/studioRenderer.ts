@@ -784,9 +784,9 @@ export function renderStudioPageSvg(
           <g clip-path="url(#${clipId})" transform="translate(${rect.x}, ${rect.y})">
             ${bgSvg}
             ${renderPanelEffectSvg(panel.effect, rect.w, rect.h)}
-            ${renderPropSvg(panel.prop, propX, propY)}
-            ${renderCharacterSvg(panel.char1, c1x, charY, charScale)}
-            ${renderCharacterSvg(panel.char2, c2x, charY, charScale)}
+            ${panel.customImageUrl ? '' : renderPropSvg(panel.prop, propX, propY)}
+            ${panel.customImageUrl ? '' : renderCharacterSvg(panel.char1, c1x, charY, charScale)}
+            ${panel.customImageUrl ? '' : renderCharacterSvg(panel.char2, c2x, charY, charScale)}
             ${renderStrokesSvg(panel.strokes, rect.w, rect.h)}
           </g>
           ${narSvg}

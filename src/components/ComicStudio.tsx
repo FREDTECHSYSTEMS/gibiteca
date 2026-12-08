@@ -188,6 +188,15 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [assistantThinking, setAssistantThinking] = useState(false);
   const [illustratingAi, setIllustratingAi] = useState(false);
+  const [illustrateProgress, setIllustrateProgress] = useState<string | null>(null);
+  const [auto3dImages, setAuto3dImages] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('gibiteca-auto-3d');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [hasGeneratedOnce, setHasGeneratedOnce] = useState<boolean>(Boolean(initialProject));
   const [undoStack, setUndoStack] = useState<StudioProject[]>([]);
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
@@ -563,6 +572,9 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject(result.project);
         setHasGeneratedOnce(true);
+        if (auto3dImages && !result.shouldOpenReader) {
+          void illustrateProjectIn3D(result.project);
+        }
       }
 
       if (result.focusView === 'cover') {
@@ -628,32 +640,117 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     }
   };
 
+  const build3dCoverPrompt = (proj: StudioProject): string =>
+    `Vibrant 3D animated movie style comic book cover (Pixar / DreamWorks / Spider-Verse 3D render quality), volumetric cinematic lighting, detailed 3D characters, rich 3D environment, no text, no letters, no speech bubbles. Series: "${proj.series} - ${proj.subtitle}", genre: ${proj.genre}. Setting: ${proj.cover.scene}, main character: ${proj.cover.character}. Story: ${proj.synopsis}`;
+
+  const build3dPanelPrompt = (proj: StudioProject, pnl: StudioPanel): string => {
+    const charDesc = [
+      pnl.char1.type !== 'none' ? `${pnl.char1.type} (${pnl.char1.mood})` : '',
+      pnl.char2.type !== 'none' ? `${pnl.char2.type} (${pnl.char2.mood})` : '',
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    const contextText = [pnl.narration, pnl.bubble1.text, pnl.bubble2.text].filter(Boolean).join(' / ');
+    return `Vibrant 3D animated movie style comic panel (Pixar / DreamWorks 3D CGI render), expressive 3D characters, volumetric lighting, rich depth of field, ${pnl.shot ?? 'medium'} camera shot, no text, no letters, no speech bubbles. Scene: ${pnl.scene}, prop: ${pnl.prop ?? 'none'}, atmosphere: ${pnl.effect ?? 'none'}. Characters: ${charDesc || 'expressive 3D comic characters'}. Action: ${contextText || proj.synopsis}`;
+  };
+
+  const illustrateProjectIn3D = async (targetProj: StudioProject, forceOverwrite = false) => {
+    if (illustratingAi) return;
+
+    type ImgTask =
+      | { kind: 'cover'; prompt: string }
+      | { kind: 'panel'; pageIdx: number; panelIdx: number; prompt: string };
+
+    const tasks: ImgTask[] = [];
+    if (forceOverwrite || !targetProj.cover.customImageUrl) {
+      tasks.push({ kind: 'cover', prompt: build3dCoverPrompt(targetProj) });
+    }
+    targetProj.pages.forEach((pg, pi) => {
+      pg.panels.forEach((pnl, qi) => {
+        if (forceOverwrite || !pnl.customImageUrl) {
+          tasks.push({ kind: 'panel', pageIdx: pi, panelIdx: qi, prompt: build3dPanelPrompt(targetProj, pnl) });
+        }
+      });
+    });
+
+    if (tasks.length === 0) return;
+
+    setIllustratingAi(true);
+    setIllustrateProgress(`0/${tasks.length}`);
+    let done = 0;
+    let failed = 0;
+    let cursor = 0;
+
+    const runWorker = async () => {
+      while (cursor < tasks.length) {
+        const task = tasks[cursor++];
+        try {
+          const dataUrl = await generateComicImageWithAi(
+            openaiKey,
+            task.prompt,
+            task.kind === 'cover' ? '1024x1536' : '1024x1024'
+          );
+          setProject((prev) => {
+            if (task.kind === 'cover') {
+              return { ...prev, cover: { ...prev.cover, customImageUrl: dataUrl }, updatedAt: Date.now() };
+            }
+            return {
+              ...prev,
+              pages: prev.pages.map((pg, pi) =>
+                pi === task.pageIdx
+                  ? {
+                      ...pg,
+                      panels: pg.panels.map((p, qi) =>
+                        qi === task.panelIdx ? { ...p, customImageUrl: dataUrl } : p
+                      ),
+                    }
+                  : pg
+              ),
+              updatedAt: Date.now(),
+            };
+          });
+        } catch (err) {
+          failed++;
+          console.warn('3D illustration error:', err);
+        } finally {
+          done++;
+          setIllustrateProgress(`${done}/${tasks.length}`);
+        }
+      }
+    };
+
+    try {
+      const concurrency = Math.min(3, tasks.length);
+      await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+      if (failed === tasks.length) {
+        onNotify('Não foi possível gerar imagens 3D (verifique sua chave OpenAI / Vercel).');
+      } else if (failed > 0) {
+        onNotify(`Imagens 3D geradas (${tasks.length - failed}/${tasks.length}).`);
+      } else {
+        onNotify('Gibi ilustrado em 3D com sucesso!');
+      }
+    } finally {
+      setIllustratingAi(false);
+      setIllustrateProgress(null);
+    }
+  };
+
   const handleIllustrateWithAi = async () => {
     if (illustratingAi || assistantThinking) return;
     setIllustratingAi(true);
     try {
       const isCover = assistantPreviewView === 'cover';
       if (isCover) {
-        const prompt = `Vibrant Brazilian comic book cover illustration (no text, no letters, no speech bubbles), dynamic bold ink lines, expressive cel-shaded colors. Series theme: "${project.series} - ${project.subtitle}", genre: ${project.genre}. Setting: ${project.cover.scene}, main character: ${project.cover.character}. Story synopsis: ${project.synopsis}`;
-        const dataUrl = await generateComicImageWithAi(openaiKey, prompt, '1024x1536');
+        const dataUrl = await generateComicImageWithAi(openaiKey, build3dCoverPrompt(project), '1024x1536');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
           cover: { ...prev.cover, customImageUrl: dataUrl },
           updatedAt: Date.now(),
         }));
-        onNotify('Capa ilustrada com IA!');
+        onNotify('Capa ilustrada em 3D com IA!');
       } else {
-        const pnl = activePanel;
-        const charDesc = [
-          pnl.char1.type !== 'none' ? `${pnl.char1.type} (${pnl.char1.mood})` : '',
-          pnl.char2.type !== 'none' ? `${pnl.char2.type} (${pnl.char2.mood})` : '',
-        ]
-          .filter(Boolean)
-          .join(' and ');
-        const contextText = [pnl.narration, pnl.bubble1.text, pnl.bubble2.text].filter(Boolean).join(' / ');
-        const prompt = `Comic book panel art (no text, no letters, no speech bubbles), bold ink outlines, vibrant cel-shaded comic colors, ${pnl.shot ?? 'medium'} camera shot. Scene: ${pnl.scene}, prop: ${pnl.prop ?? 'none'}, effect: ${pnl.effect ?? 'none'}. Characters: ${charDesc || 'expressive comic characters'}. Action context: ${contextText || project.synopsis}`;
-        const dataUrl = await generateComicImageWithAi(openaiKey, prompt, '1024x1024');
+        const dataUrl = await generateComicImageWithAi(openaiKey, build3dPanelPrompt(project, activePanel), '1024x1024');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
@@ -669,10 +766,10 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
           ),
           updatedAt: Date.now(),
         }));
-        onNotify(`Quadro ${selectedPanelIdx + 1} da Página ${activePageIdx + 1} ilustrado com IA!`);
+        onNotify(`Quadro ${selectedPanelIdx + 1} da Página ${activePageIdx + 1} ilustrado em 3D!`);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao gerar ilustração com IA.';
+      const msg = err instanceof Error ? err.message : 'Erro ao gerar ilustração 3D com IA.';
       onNotify(msg);
     } finally {
       setIllustratingAi(false);
@@ -1097,16 +1194,52 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                 <button
                   type="button"
                   className="chip"
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: 11.5,
+                    background: auto3dImages ? '#38BDF8' : undefined,
+                    color: auto3dImages ? '#0F172A' : undefined,
+                    fontWeight: 700,
+                  }}
+                  onClick={() => {
+                    const next = !auto3dImages;
+                    setAuto3dImages(next);
+                    try {
+                      localStorage.setItem('gibiteca-auto-3d', String(next));
+                    } catch {
+                      // ignore
+                    }
+                    onNotify(next ? 'Auto 3D ativado: novas histórias terão imagens 3D!' : 'Auto 3D desativado.');
+                  }}
+                  title="Gerar automaticamente imagens em 3D com IA ao criar uma história"
+                >
+                  🧊 Auto 3D: {auto3dImages ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  disabled={assistantThinking || illustratingAi}
+                  onClick={() => void illustrateProjectIn3D(project, true)}
+                  title="Gerar imagens em 3D com IA para a capa e todos os quadros deste gibi"
+                >
+                  {illustrateProgress
+                    ? `🧊 Gerando 3D (${illustrateProgress})...`
+                    : '🧊 Ilustrar Tudo em 3D'}
+                </button>
+                <button
+                  type="button"
+                  className="chip"
                   style={{ padding: '4px 10px', fontSize: 11.5 }}
                   disabled={assistantThinking || illustratingAi}
                   onClick={handleIllustrateWithAi}
-                  title="Gerar arte de quadrinho com IA (DALL-E / GPT Image) para a capa ou quadro atual"
+                  title="Gerar imagem 3D com IA apenas para a capa ou quadro selecionado"
                 >
-                  {illustratingAi
-                    ? '🎨 Ilustrando...'
+                  {illustratingAi && !illustrateProgress
+                    ? '🎨 Ilustrando 3D...'
                     : assistantPreviewView === 'cover'
-                      ? '🎨 Ilustrar Capa'
-                      : '🎨 Ilustrar Quadro'}
+                      ? '🎨 Capa 3D'
+                      : '🎨 Quadro 3D'}
                 </button>
                 <button
                   type="button"
