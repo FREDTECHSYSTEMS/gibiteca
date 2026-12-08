@@ -63,6 +63,7 @@ import {
 } from '../utils/geminiAssistant';
 import {
   askOpenAiComicAssistant,
+  askProxyComicAssistant,
   getSavedOpenAiKey,
   saveOpenAiKey,
 } from '../utils/openaiAssistant';
@@ -518,10 +519,25 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
       }
 
       if (!result) {
+        try {
+          result = await askProxyComicAssistant(
+            aiProvider,
+            trimmed,
+            nextHistory,
+            project,
+            activePageIdx,
+            selectedPanelIdx,
+            storyOptions
+          );
+          usedCloudAi = true;
+        } catch (proxyErr) {
+          console.warn('Proxy fallback:', proxyErr);
+        }
+      }
+
+      if (!result) {
         if (availableAttempts.length > 0) {
           fallbackNotice = `\n\n*(Aviso: não consegui acessar a IA na nuvem agora — usei o modo inteligente local. Verifique suas chaves se quiser IA na nuvem.)*`;
-        } else {
-          await new Promise((r) => setTimeout(r, 220));
         }
         result = processAssistantMessage(
           trimmed,

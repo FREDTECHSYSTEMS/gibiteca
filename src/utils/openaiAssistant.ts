@@ -96,3 +96,49 @@ export async function askOpenAiComicAssistant(
   const modelBadge = usedModel === 'gpt-4o' ? 'ChatGPT (GPT-4o)' : 'ChatGPT (GPT-4o Mini)';
   return parseAndApplyComicResponse(rawText, currentProject, modelBadge);
 }
+
+export async function askProxyComicAssistant(
+  provider: 'openai' | 'gemini',
+  userMessage: string,
+  history: AssistantMessage[],
+  currentProject: StudioProject,
+  activePageIdx: number,
+  selectedPanelIdx: number,
+  options: GeminiStoryOptions = { style: 'livre', targetPages: 3, qualityMode: 'high' }
+): Promise<AssistantResponse> {
+  const { systemInstruction, prompt } = buildComicPrompts(
+    userMessage,
+    history,
+    currentProject,
+    activePageIdx,
+    selectedPanelIdx,
+    options
+  );
+
+  const res = await fetch('/api/comic-assistant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider,
+      qualityMode: options.qualityMode,
+      systemInstruction,
+      prompt,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Proxy IA (${res.status}): ${errText.slice(0, 140)}`);
+  }
+
+  const data = (await res.json()) as { rawText?: string; modelBadge?: string };
+  if (!data.rawText) {
+    throw new Error('Resposta vazia do proxy de IA.');
+  }
+
+  return parseAndApplyComicResponse(
+    data.rawText,
+    currentProject,
+    data.modelBadge || (provider === 'openai' ? 'ChatGPT' : 'Gemini')
+  );
+}
