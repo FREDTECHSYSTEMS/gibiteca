@@ -8,11 +8,39 @@ import {
   StudioPage,
   StudioPanel,
   StudioProject,
+  StudioProp,
 } from '../types';
 import { AssistantMessage, AssistantResponse } from './studioAssistant';
 
 const GEMINI_KEY_STORAGE = 'gibiteca-gemini-api-key';
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-flash-latest'];
+
+// Prioritize Gemini 3 Flash for high-craft creative storytelling, with automatic fallbacks
+const GEMINI_MODELS_QUALITY = [
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+];
+
+const GEMINI_MODELS_FAST = [
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+];
+
+export type StoryStylePreset =
+  | 'livre'
+  | 'aventura'
+  | 'comedia'
+  | 'misterio'
+  | 'manga'
+  | 'scifi'
+  | 'infantil';
+
+export interface GeminiStoryOptions {
+  style: StoryStylePreset;
+  targetPages: 2 | 3 | 4;
+  qualityMode: 'high' | 'fast';
+}
 
 export function getSavedGeminiKey(): string {
   try {
@@ -41,6 +69,30 @@ const VALID_MOODS: CharacterMood[] = ['happy', 'surprised', 'angry', 'thinking',
 const VALID_STYLES: BubbleStyle[] = ['speech', 'thought', 'shout'];
 const VALID_POS: HorizontalPos[] = ['left', 'center', 'right'];
 const VALID_LAYOUTS: PanelLayoutType[] = ['splash-1', 'rows-2', 'classic-3', 'strips-3', 'grid-4', 'story-4'];
+const VALID_PROPS: StudioProp[] = [
+  'none',
+  'pizza',
+  'cake',
+  'trophy',
+  'treasure',
+  'book',
+  'crystal',
+  'magnifier',
+  'rocket',
+  'icecream',
+  'lightning',
+  'heart',
+];
+
+const STYLE_GUIDANCE: Record<StoryStylePreset, string> = {
+  livre: 'Escolha o tom que melhor combina com a ideia do usuário (equilíbrio de emoção, humor e criatividade).',
+  aventura: 'Tom de Aventura Clássica brasileira (estilo Gibi de banca): ritmo ágil, amizade verdadeira, reviravoltas empolgantes e clímax heroico.',
+  comedia: 'Tom de Comédia Brasileira afiada: piadas visuais, ironia nas legendas de narração, mal-entendidos hilários e punchline memorável no último quadro!',
+  misterio: 'Tom de Mistério & Detetive Noir: pistas reais plantadas na página 1 que são resolvidas com inteligência na última página, narração atmosférica e suspense.',
+  manga: 'Tom de Mangá Shonen épico: técnicas nomeadas criativas, rivalidade intensa, virada emocionante no clímax e direction="rtl".',
+  scifi: 'Tom de Ficção Científica criativa: conceitos espaciais divertidos, tecnologia maluca, robôs sarcásticos e descobertas cósmicas.',
+  infantil: 'Tom Infantil Encantador (estilo Turma da Mônica): leve, carinhoso, brincalhão, fácil de ler e cheio de imaginação.',
+};
 
 function pickValid<T extends string>(val: unknown, allowed: readonly T[], fallback: T): T {
   return typeof val === 'string' && (allowed as readonly string[]).includes(val) ? (val as T) : fallback;
@@ -58,6 +110,7 @@ function sanitizePanel(raw: Record<string, unknown>, existing?: StudioPanel): St
     scene: pickValid(raw.scene, VALID_SCENES, existing?.scene ?? 'park'),
     customBgColor: typeof raw.customBgColor === 'string' ? raw.customBgColor : existing?.customBgColor ?? '#FFFFFF',
     customImageUrl: existing?.customImageUrl,
+    prop: pickValid(raw.prop, VALID_PROPS, existing?.prop ?? 'none'),
     narration: typeof raw.narration === 'string' ? raw.narration : existing?.narration ?? '',
     char1: {
       type: pickValid(c1.type, VALID_CHARS, existing?.char1.type ?? 'hero'),
@@ -97,7 +150,8 @@ function sanitizePages(rawPages: unknown, existingPages: StudioPage[]): StudioPa
     const existing = existingPages[idx];
     const layout = pickValid(obj.layout, VALID_LAYOUTS, existing?.layout ?? 'classic-3');
     const rawPanels = Array.isArray(obj.panels) ? obj.panels : [];
-    const expectedCount = layout === 'splash-1' ? 1 : layout === 'rows-2' ? 2 : layout === 'classic-3' || layout === 'strips-3' ? 3 : 4;
+    const expectedCount =
+      layout === 'splash-1' ? 1 : layout === 'rows-2' ? 2 : layout === 'classic-3' || layout === 'strips-3' ? 3 : 4;
     const panels: StudioPanel[] = [];
     for (let i = 0; i < expectedCount; i++) {
       panels.push(sanitizePanel((rawPanels[i] as Record<string, unknown>) ?? {}, existing?.panels[i]));
@@ -117,9 +171,9 @@ export async function askGeminiComicAssistant(
   history: AssistantMessage[],
   currentProject: StudioProject,
   activePageIdx: number,
-  selectedPanelIdx: number
+  selectedPanelIdx: number,
+  options: GeminiStoryOptions = { style: 'livre', targetPages: 3, qualityMode: 'high' }
 ): Promise<AssistantResponse> {
-  // Compact project snapshot (strip large base64 images/strokes so prompt stays fast and cheap)
   const compactProject = {
     series: currentProject.series,
     subtitle: currentProject.subtitle,
@@ -140,6 +194,7 @@ export async function askGeminiComicAssistant(
       layout: pg.layout,
       panels: pg.panels.map((p) => ({
         scene: p.scene,
+        prop: p.prop ?? 'none',
         narration: p.narration,
         char1: p.char1,
         char2: p.char2,
@@ -155,30 +210,61 @@ export async function askGeminiComicAssistant(
     .map((m) => `${m.role === 'user' ? 'Usuário' : 'GibiBot'}: ${m.text}`)
     .join('\n');
 
-  const systemInstruction = `Você é o GibiBot, um roteirista e diretor de arte brasileiro super criativo, divertido e inteligente de histórias em quadrinhos (gibis).
-Você ajuda o usuário a criar histórias originais em português (PT-BR) e edita o gibi ao vivo retornando JSON válido.
+  const systemInstruction = `Você é o GibiBot, um roteirista premiado e diretor de arte brasileiro de histórias em quadrinhos (gibis), inspirado na genialidade de Mauricio de Sousa, Bill Watterson, Jack Cole e grandes mangakás.
+Seu objetivo é criar histórias em português do Brasil (PT-BR) de ALTÍSSIMA QUALIDADE — engraçadas, inteligentes, emocionantes e com ritmo cinematográfico de quadrinhos reais.
 
-REGRAS IMPORTANTES:
-1. Responda SEMPRE em JSON puro (sem markdown \`\`\`), no formato exato:
+DIRETRIZES DE QUALIDADE EDITORIAL (OBRIGATÓRIAS):
+1. **Estrutura Narrativa de Verdade (3 Atos)** ao criar histórias novas (use exatamente ${options.targetPages} páginas):
+   - Página 1: Apresentação carismática + incidente incitante inesperado (use layout "story-4" ou "classic-3").
+   - Páginas do meio: Complicação real onde o primeiro plano dá errado de maneira criativa + virada inteligente (varie entre "classic-3", "grid-4", "rows-2").
+   - Última página: Clímax marcante + resolução engenhosa + piada final ou gancho memorável para a próxima edição!
+2. **Diálogos Vivos e Sem Clichês**:
+   - PROIBIDO frases genéricas como "Você não vai acreditar!", "Nenhuma aventura é grande demais!", "Vamos nessa!".
+   - Cada personagem deve ter voz própria, humor, personalidade e reações autênticas em português brasileiro natural.
+   - A **narração (legenda amarela)** deve trazer subtexto, ironia ou passagem de tempo — NUNCA repetir o que já está no balão de fala!
+   - Mantenha falas ágeis e legíveis (máx ~72 caracteres por balão) para caber com perfeição no quadrinho.
+3. **Continuidade Visual Impecável**:
+   - Mantenha o MESMO tipo e a MESMA cor de roupa (hex) para cada personagem ao longo de todas as páginas!
+   - Use **prop** (objeto visual do quadro) para reforçar visualmente a cena (ex: "pizza", "cake", "trophy", "treasure", "book", "crystal", "magnifier", "rocket", "icecream", "lightning", "heart", ou "none").
+   - Alterne expressões ("mood") conforme a emoção real de cada fala, use balões "thought" para pensamentos irônicos e "shout" apenas nos momentos de impacto!
+4. **Estilo Escolhido**: ${STYLE_GUIDANCE[options.style]}
+
+FORMATO DE RESPOSTA (JSON PURO, sem markdown \`\`\`):
 {
-  "reply": "Sua resposta amigável e criativa em português (pode usar **negrito**).",
+  "reply": "Resposta envolvente e breve em português apresentando o que foi criado ou editado (pode usar **negrito**).",
   "shouldUpdateComic": true ou false,
   "focusView": "cover" ou número da página (0 = Página 1, 1 = Página 2, etc.),
-  "shouldOpenReader": false (true apenas se o usuário pedir para abrir/ler o gibi pronto),
-  "suggestions": ["3 ou 4 sugestões curtas e criativas de próximos passos"],
-  "comicPatch": { ...opcional, enviar quando shouldUpdateComic for true... }
+  "shouldOpenReader": false,
+  "suggestions": ["3 ou 4 sugestões criativas e específicas para continuar/melhorar ESTA história"],
+  "comicPatch": {
+    "series": "Nome criativo da série",
+    "subtitle": "Subtítulo marcante desta edição",
+    "issueNumber": "01",
+    "genre": "Gênero",
+    "synopsis": "Sinopse cativante de 2 frases",
+    "direction": "ltr" ou "rtl",
+    "cover": { "primaryColor": "#hex", "secondaryColor": "#hex", "scene": "...", "character": "...", "characterColor": "#hex", "priceTag": "R$ 9,90" },
+    "pages": [
+      {
+        "layout": "story-4" | "classic-3" | "grid-4" | "rows-2" | "strips-3" | "splash-1",
+        "panels": [
+          {
+            "scene": "park"|"city"|"space"|"school"|"forest"|"neon"|"beach"|"action"|"room"|"blank",
+            "prop": "none"|"pizza"|"cake"|"trophy"|"treasure"|"book"|"crystal"|"magnifier"|"rocket"|"icecream"|"lightning"|"heart",
+            "narration": "Legenda curta opcional",
+            "char1": { "type": "boy"|"girl"|"hero"|"robot"|"detective"|"ninja"|"astronaut"|"cat"|"none", "mood": "happy"|"surprised"|"angry"|"thinking"|"laugh", "color": "#hex", "position": "left"|"center"|"right" },
+            "char2": { "type": "...", "mood": "...", "color": "#hex", "position": "right"|"center"|"left" },
+            "bubble1": { "text": "Fala natural e expressiva", "style": "speech"|"thought"|"shout", "position": "left"|"center"|"right" },
+            "bubble2": { "text": "Resposta opcional", "style": "speech"|"thought"|"shout", "position": "right"|"center"|"left" },
+            "sfx": { "text": "POW!" ou "", "color": "#hex", "position": "center"|"left"|"right" }
+          }
+        ]
+      }
+    ]
+  }
 }
-2. Se o usuário só estiver pedindo ideias, conselhos ou fazendo uma pergunta (brainstorming), coloque "shouldUpdateComic": false e dê ótimas sugestões criativas em "reply" e "suggestions".
-3. Quando criar uma história nova, crie diálogos expressivos, engraçados ou emocionantes (NUNCA genéricos!), com 2 páginas (6 quadrinhos) bem estruturados (início, conflito, clímax e desfecho ou gancho).
-4. Quando editar, preserve tudo que o usuário não pediu para mudar (especialmente páginas anteriores).
-5. Valores permitidos estritamente:
-   - scene: "park" | "city" | "space" | "school" | "forest" | "neon" | "beach" | "action" | "room" | "blank"
-   - character type: "none" | "boy" | "girl" | "hero" | "robot" | "detective" | "ninja" | "astronaut" | "cat"
-   - mood: "happy" | "surprised" | "angry" | "thinking" | "laugh"
-   - bubble style: "speech" | "thought" | "shout"
-   - position: "left" | "center" | "right"
-   - layout: "splash-1" (1 panel) | "rows-2" (2 panels) | "classic-3" (3 panels) | "strips-3" (3 panels) | "grid-4" (4 panels) | "story-4" (4 panels)
-6. Mantenha falas concisas (máx ~75 caracteres por balão) para ficarem perfeitas dentro dos quadrinhos!`;
+
+Se o usuário estiver apenas pedindo ideias ou conversando, responda com "shouldUpdateComic": false e dê 3 ideias super criativas.`;
 
   const prompt = `CONTEXTO ATUAL DO GIBI:
 ${JSON.stringify(compactProject)}
@@ -188,22 +274,24 @@ FOCO ATUAL NA TELA: Página ${activePageIdx + 1} (índice ${activePageIdx}), Qua
 HISTÓRICO RECENTE:
 ${recentHistory}
 
-NOVA MENSAGEM DO USUÁRIO:
+PEDIDO DO USUÁRIO:
 ${userMessage}`;
 
   const payload = JSON.stringify({
     system_instruction: { parts: [{ text: systemInstruction }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
-      temperature: 0.85,
+      temperature: 0.9,
       responseMimeType: 'application/json',
     },
   });
 
+  const modelQueue = options.qualityMode === 'fast' ? GEMINI_MODELS_FAST : GEMINI_MODELS_QUALITY;
   let data: Record<string, unknown> | null = null;
+  let usedModel = modelQueue[0];
   let lastError = '';
 
-  for (const model of GEMINI_MODELS) {
+  for (const model of modelQueue) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -213,12 +301,13 @@ ${userMessage}`;
 
     if (res.ok) {
       data = (await res.json()) as Record<string, unknown>;
+      usedModel = model;
       break;
     }
 
     const errBody = await res.text().catch(() => '');
     lastError = `Erro Gemini [${model}] (${res.status}): ${errBody.slice(0, 140)}`;
-    if (res.status !== 404 && res.status !== 429) {
+    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
       throw new Error(lastError);
     }
   }
@@ -288,10 +377,13 @@ ${userMessage}`;
 
   const suggestions = Array.isArray(parsed.suggestions)
     ? parsed.suggestions.filter((s): s is string => typeof s === 'string').slice(0, 4)
-    : ['Adicionar mais 1 página com reviravolta', 'Deixar os diálogos mais engraçados', 'Publicar e ler'];
+    : ['Polir diálogos e deixar mais engraçado', 'Criar continuação (Edição #02)', 'Publicar e ler'];
+
+  const modelBadge = usedModel.includes('3-flash') ? 'Gemini 3 Flash' : 'Gemini 3.5 Flash Lite';
+  const replyBase = typeof parsed.reply === 'string' ? parsed.reply : 'Atualizei seu gibi!';
 
   return {
-    reply: typeof parsed.reply === 'string' ? parsed.reply : 'Atualizei seu gibi!',
+    reply: `${replyBase}\n\n*— Escrito com ${modelBadge}*`,
     project: nextProject,
     focusView,
     suggestions,

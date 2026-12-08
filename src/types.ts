@@ -107,6 +107,20 @@ export type BubbleStyle = 'speech' | 'thought' | 'shout';
 
 export type HorizontalPos = 'left' | 'center' | 'right';
 
+export type StudioProp =
+  | 'none'
+  | 'pizza'
+  | 'cake'
+  | 'trophy'
+  | 'treasure'
+  | 'book'
+  | 'crystal'
+  | 'magnifier'
+  | 'rocket'
+  | 'icecream'
+  | 'lightning'
+  | 'heart';
+
 export interface StudioCharacter {
   type: CharacterType;
   mood: CharacterMood;
@@ -137,6 +151,7 @@ export interface StudioPanel {
   scene: ScenePreset;
   customBgColor: string;
   customImageUrl?: string;
+  prop?: StudioProp;
   narration: string;
   char1: StudioCharacter;
   char2: StudioCharacter;

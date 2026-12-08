@@ -54,7 +54,13 @@ import {
 } from '../utils/studioRenderer';
 import { fileToDataUrl } from '../utils/importer';
 import { AssistantMessage, processAssistantMessage } from '../utils/studioAssistant';
-import { askGeminiComicAssistant, getSavedGeminiKey, saveGeminiKey } from '../utils/geminiAssistant';
+import {
+  askGeminiComicAssistant,
+  GeminiStoryOptions,
+  getSavedGeminiKey,
+  saveGeminiKey,
+  StoryStylePreset,
+} from '../utils/geminiAssistant';
 
 const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome-1',
@@ -179,6 +185,11 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
   const [showAiConfig, setShowAiConfig] = useState<boolean>(false);
   const [keyDraft, setKeyDraft] = useState<string>(() => getSavedGeminiKey());
+  const [storyOptions, setStoryOptions] = useState<GeminiStoryOptions>({
+    style: 'livre',
+    targetPages: 3,
+    qualityMode: 'high',
+  });
   const [drawMode, setDrawMode] = useState(false);
   const [brushColor, setBrushColor] = useState('#18181B');
   const [brushSize, setBrushSize] = useState(6);
@@ -461,7 +472,8 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
             nextHistory,
             project,
             activePageIdx,
-            selectedPanelIdx
+            selectedPanelIdx,
+            storyOptions
           );
           usedGemini = true;
         } catch (err) {
@@ -562,6 +574,37 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     } finally {
       setAssistantThinking(false);
     }
+  };
+
+  const handleSurpriseStory = () => {
+    const themes = [
+      'uma aventura original envolvendo uma padaria mágica no Rio de Janeiro',
+      'uma comédia espacial sobre entregadores de pizza intergalácticos',
+      'um mistério escolar onde todos os relógios começaram a andar para trás',
+      'uma batalha épica estilo mangá em um torneio de culinária secreta',
+      'um gato detetive resolvendo o sumiço da lua na praia de Copacabana',
+      'um robô tímido que sonha em ganhar o campeonato de futebol do bairro',
+    ];
+    const pick = themes[Math.floor(Math.random() * themes.length)];
+    sendAssistantPrompt(
+      `Invente uma história totalmente original, criativa e envolvente de ${storyOptions.targetPages} páginas com começo, reviravolta inteligente e final memorável inspirada em: ${pick}.`
+    );
+  };
+
+  const handlePolishStory = () => {
+    sendAssistantPrompt(
+      'Faça uma revisão editorial completa neste gibi: melhore os diálogos para ficarem muito mais naturais, expressivos, criativos e divertidos em português brasileiro, adicione subtexto nas narrações e ajuste expressões e props visuais de cada quadro mantendo a mesma história.'
+    );
+  };
+
+  const handleCreateSequel = () => {
+    const currentNum = Number.parseInt(project.issueNumber, 10) || 1;
+    const nextIssue = String(currentNum + 1).padStart(2, '0');
+    // Reset comicId so publishing the sequel adds a new issue to the shelf without overwriting Issue #01!
+    setProject((prev) => ({ ...prev, comicId: undefined, issueNumber: nextIssue }));
+    sendAssistantPrompt(
+      `Crie a continuação oficial — Edição #${nextIssue} da série "${project.series}", mantendo exatamente os mesmos personagens principais e cores, mas trazendo um novo conflito ainda mais criativo, emocionante e bem escrito em ${storyOptions.targetPages} páginas!`
+    );
   };
 
   const handleAssistantPreviewClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -701,7 +744,11 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   GibiBot — Assistente Criativo
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                  {geminiKey ? 'Conectado à IA Gemini ✨' : 'Modo Inteligente Local (ou conecte Gemini)'}
+                  {geminiKey
+                    ? storyOptions.qualityMode === 'high'
+                      ? 'Gemini 3 Flash • Qualidade Máxima ✨'
+                      : 'Gemini 3.5 Flash Lite • Modo Rápido'
+                    : 'Modo Inteligente Local (ou conecte Gemini)'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -807,6 +854,125 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Creative Direction & Quality Bar */}
+            <div
+              style={{
+                padding: '9px 14px',
+                borderBottom: '1.5px solid var(--border-soft)',
+                background: 'var(--surface)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 7,
+              }}
+            >
+              <select
+                aria-label="Estilo da história"
+                value={storyOptions.style}
+                onChange={(e) =>
+                  setStoryOptions((prev) => ({ ...prev, style: e.target.value as StoryStylePreset }))
+                }
+                style={{
+                  background: 'var(--bg)',
+                  border: '1.5px solid var(--border)',
+                  borderRadius: 7,
+                  padding: '4px 8px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                <option value="livre">Estilo: Livre</option>
+                <option value="aventura">Aventura Clássica</option>
+                <option value="comedia">Comédia Brasileira</option>
+                <option value="misterio">Mistério / Noir</option>
+                <option value="manga">Mangá Épico</option>
+                <option value="scifi">Ficção Científica</option>
+                <option value="infantil">Infantil</option>
+              </select>
+
+              <select
+                aria-label="Quantidade de páginas"
+                value={storyOptions.targetPages}
+                onChange={(e) =>
+                  setStoryOptions((prev) => ({
+                    ...prev,
+                    targetPages: Number(e.target.value) as 2 | 3 | 4,
+                  }))
+                }
+                style={{
+                  background: 'var(--bg)',
+                  border: '1.5px solid var(--border)',
+                  borderRadius: 7,
+                  padding: '4px 8px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                <option value={2}>2 páginas</option>
+                <option value={3}>3 páginas (Ideal)</option>
+                <option value={4}>4 páginas (Especial)</option>
+              </select>
+
+              <select
+                aria-label="Modo de qualidade Gemini"
+                value={storyOptions.qualityMode}
+                onChange={(e) =>
+                  setStoryOptions((prev) => ({
+                    ...prev,
+                    qualityMode: e.target.value as 'high' | 'fast',
+                  }))
+                }
+                style={{
+                  background: 'var(--bg)',
+                  border: '1.5px solid var(--border)',
+                  borderRadius: 7,
+                  padding: '4px 8px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                <option value="high">Qualidade Máxima (Gemini 3)</option>
+                <option value="fast">Rápido (Flash Lite)</option>
+              </select>
+
+              <div style={{ display: 'flex', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="chip"
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  disabled={assistantThinking}
+                  onClick={handleSurpriseStory}
+                  title="Pedir ao Gemini uma história inédita completa"
+                >
+                  ✨ História Surpresa
+                </button>
+                {hasGeneratedOnce && (
+                  <>
+                    <button
+                      type="button"
+                      className="chip"
+                      style={{ padding: '4px 10px', fontSize: 11.5 }}
+                      disabled={assistantThinking}
+                      onClick={handlePolishStory}
+                      title="Revisar e elevar a qualidade de todos os diálogos"
+                    >
+                      ✍️ Polir Roteiro
+                    </button>
+                    <button
+                      type="button"
+                      className="chip"
+                      style={{ padding: '4px 10px', fontSize: 11.5 }}
+                      disabled={assistantThinking}
+                      onClick={handleCreateSequel}
+                      title="Gerar a próxima edição desta série"
+                    >
+                      📚 Edição #{String((Number.parseInt(project.issueNumber, 10) || 1) + 1).padStart(2, '0')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
 
             <div className="assistant-messages">
               {messages.map((msg, idx) => {

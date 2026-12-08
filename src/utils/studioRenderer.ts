@@ -12,6 +12,7 @@ import {
   StudioPage,
   StudioPanel,
   StudioProject,
+  StudioProp,
 } from '../types';
 
 export interface PanelRect {
@@ -378,6 +379,76 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
   }
 }
 
+function renderPropSvg(prop: StudioProp | undefined, x: number, y: number): string {
+  if (!prop || prop === 'none') return '';
+  switch (prop) {
+    case 'pizza':
+      return `<g transform="translate(${x},${y}) rotate(-12)">
+        <polygon points="0,-28 26,24 -26,24" fill="#FACC15" stroke="#18181B" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M-26,24 Q0,34 26,24" fill="#D97706" stroke="#18181B" stroke-width="3.5"/>
+        <circle cx="-4" cy="4" r="5" fill="#EF4444"/><circle cx="9" cy="12" r="5" fill="#EF4444"/><circle cx="-10" cy="15" r="4" fill="#EF4444"/>
+      </g>`;
+    case 'cake':
+      return `<g transform="translate(${x},${y})">
+        <rect x="-24" y="-4" width="48" height="28" rx="5" fill="#FDE68A" stroke="#18181B" stroke-width="3.5"/>
+        <path d="M-24,-4 Q-12,6 0,-4 Q12,6 24,-4 L24,-10 L-24,-10 Z" fill="#F472B6" stroke="#18181B" stroke-width="3"/>
+        <rect x="-3" y="-24" width="6" height="14" fill="#38BDF8" stroke="#18181B" stroke-width="2"/>
+        <circle cx="0" cy="-28" r="5" fill="#FACC15"/>
+      </g>`;
+    case 'trophy':
+      return `<g transform="translate(${x},${y})">
+        <path d="M-20,-24 L20,-24 L14,4 L-14,4 Z" fill="#FACC15" stroke="#18181B" stroke-width="3.5"/>
+        <rect x="-5" y="4" width="10" height="14" fill="#F59E0B" stroke="#18181B" stroke-width="3"/>
+        <rect x="-16" y="18" width="32" height="9" rx="3" fill="#78350F" stroke="#18181B" stroke-width="3"/>
+      </g>`;
+    case 'treasure':
+      return `<g transform="translate(${x},${y})">
+        <rect x="-26" y="-8" width="52" height="32" rx="4" fill="#B45309" stroke="#18181B" stroke-width="3.5"/>
+        <path d="M-26,-8 Q0,-26 26,-8 Z" fill="#D97706" stroke="#18181B" stroke-width="3.5"/>
+        <rect x="-6" y="-4" width="12" height="14" rx="2" fill="#FACC15" stroke="#18181B" stroke-width="3"/>
+      </g>`;
+    case 'book':
+      return `<g transform="translate(${x},${y}) rotate(-8)">
+        <rect x="-22" y="-26" width="44" height="52" rx="5" fill="#2563EB" stroke="#18181B" stroke-width="3.5"/>
+        <line x1="-12" y1="-26" x2="-12" y2="26" stroke="#FACC15" stroke-width="4"/>
+        <polygon points="5,-8 8,0 16,0 10,5 12,13 5,8 -2,13 0,5 -6,0 2,0" fill="#FACC15"/>
+      </g>`;
+    case 'crystal':
+      return `<g transform="translate(${x},${y})">
+        <polygon points="0,-32 22,0 0,32 -22,0" fill="#38BDF8" stroke="#18181B" stroke-width="3.5"/>
+        <polygon points="0,-20 11,0 0,20 -11,0" fill="#E0F2FE"/>
+      </g>`;
+    case 'magnifier':
+      return `<g transform="translate(${x},${y}) rotate(-20)">
+        <rect x="-4" y="14" width="8" height="24" rx="4" fill="#78350F" stroke="#18181B" stroke-width="3"/>
+        <circle cx="0" cy="-4" r="19" fill="#E0F2FE" stroke="#18181B" stroke-width="4.5"/>
+      </g>`;
+    case 'rocket':
+      return `<g transform="translate(${x},${y}) rotate(-30)">
+        <polygon points="-8,18 0,34 8,18" fill="#F97316"/>
+        <path d="M0,-28 C14,-14 14,6 10,20 L-10,20 C-14,6 -14,-14 0,-28 Z" fill="#F8FAFC" stroke="#18181B" stroke-width="3.5"/>
+        <circle cx="0" cy="-2" r="6" fill="#38BDF8" stroke="#18181B" stroke-width="2.5"/>
+      </g>`;
+    case 'icecream':
+      return `<g transform="translate(${x},${y})">
+        <polygon points="-14,0 14,0 0,32" fill="#F59E0B" stroke="#18181B" stroke-width="3.5"/>
+        <circle cx="-8" cy="-8" r="12" fill="#F472B6" stroke="#18181B" stroke-width="3"/>
+        <circle cx="8" cy="-8" r="12" fill="#60A5FA" stroke="#18181B" stroke-width="3"/>
+        <circle cx="0" cy="-20" r="11" fill="#FEF08A" stroke="#18181B" stroke-width="3"/>
+      </g>`;
+    case 'lightning':
+      return `<g transform="translate(${x},${y})">
+        <polygon points="4,-30 -16,2 0,2 -8,32 18,-4 2,-4" fill="#FACC15" stroke="#18181B" stroke-width="3.5" stroke-linejoin="round"/>
+      </g>`;
+    case 'heart':
+      return `<g transform="translate(${x},${y})">
+        <path d="M0,22 C-26,4 -28,-20 -12,-24 C-4,-26 0,-18 0,-14 C0,-18 4,-26 12,-24 C28,-20 26,4 0,22 Z" fill="#EF4444" stroke="#18181B" stroke-width="3.5"/>
+      </g>`;
+    default:
+      return '';
+  }
+}
+
 function posToX(pos: HorizontalPos, w: number, pad = 0.24): number {
   if (pos === 'left') return Math.round(w * pad);
   if (pos === 'right') return Math.round(w * (1 - pad));
@@ -576,8 +647,23 @@ export function renderStudioPageSvg(
           })()
         : '';
 
-      const b1OffsetY = narration ? 56 : 16;
-      const b2OffsetY = panel.bubble1.text.trim() ? b1OffsetY + 62 : b1OffsetY;
+      const b1OffsetY = narration ? 58 : 16;
+      const b1Lines = panel.bubble1.text.trim() ? wrapText(panel.bubble1.text.trim(), rect.w < 400 ? 22 : 30).length : 0;
+      const b1Height = b1Lines > 0 ? Math.max(48, b1Lines * 21 + 24) : 0;
+      const b2OffsetY =
+        panel.bubble1.text.trim() && panel.bubble2.text.trim()
+          ? panel.bubble1.position === panel.bubble2.position || rect.w < 420
+            ? Math.min(rect.h - 90, b1OffsetY + b1Height + 12)
+            : b1OffsetY + 12
+          : b1OffsetY;
+
+      const propX =
+        panel.char1.type !== 'none' && panel.char2.type !== 'none'
+          ? Math.round(rect.w * 0.5)
+          : panel.char1.position === 'left'
+            ? Math.round(rect.w * 0.78)
+            : Math.round(rect.w * 0.22);
+      const propY = Math.round(rect.h * 0.74);
 
       const sfxText = panel.sfx.text.trim();
       const sfxSvg = sfxText
@@ -597,6 +683,7 @@ export function renderStudioPageSvg(
         <g>
           <g clip-path="url(#${clipId})" transform="translate(${rect.x}, ${rect.y})">
             ${bgSvg}
+            ${renderPropSvg(panel.prop, propX, propY)}
             ${renderCharacterSvg(panel.char1, c1x, charY, charScale)}
             ${renderCharacterSvg(panel.char2, c2x, charY, charScale)}
             ${renderStrokesSvg(panel.strokes, rect.w, rect.h)}
