@@ -13,38 +13,6 @@ interface VercelRes {
   json: (data: unknown) => void;
 }
 
-async function generateWithOpenAi(
-  apiKey: string,
-  prompt: string,
-  size: '1024x1024' | '1024x1536' | '1536x1024'
-): Promise<string> {
-  const response = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-image-1',
-      prompt,
-      n: 1,
-      size,
-    }),
-  });
-
-  if (response.ok) {
-    const data = (await response.json()) as {
-      data?: Array<{ b64_json?: string; url?: string }>;
-    };
-    const item = data.data?.[0];
-    if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
-    if (item?.url) return item.url;
-  }
-
-  const errText = await response.text().catch(() => '');
-  throw new Error(`OpenAI Image (${response.status}): ${errText.slice(0, 180)}`);
-}
-
 async function generateWithGemini(apiKey: string, prompt: string): Promise<string> {
   const models = ['gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
   let lastErr = '';
@@ -124,21 +92,10 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  const openaiKey = (process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
 
   const size = body.size || '1024x1024';
   const errors: string[] = [];
-
-  if (openaiKey) {
-    try {
-      const dataUrl = await generateWithOpenAi(openaiKey, prompt, size);
-      res.status(200).json({ dataUrl, provider: 'openai' });
-      return;
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err));
-    }
-  }
 
   if (geminiKey) {
     try {

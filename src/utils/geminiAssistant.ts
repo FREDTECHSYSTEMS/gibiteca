@@ -436,3 +436,63 @@ export async function askGeminiComicAssistant(
       : 'Gemini 3.5 Flash Lite';
   return parseAndApplyComicResponse(rawText, currentProject, modelBadge);
 }
+
+export async function askProxyGeminiComicAssistant(
+  userMessage: string,
+  history: AssistantMessage[],
+  currentProject: StudioProject,
+  activePageIdx: number,
+  selectedPanelIdx: number,
+  options: GeminiStoryOptions = { style: 'livre', targetPages: 3, qualityMode: 'high' }
+): Promise<AssistantResponse> {
+  const { systemInstruction, prompt } = buildComicPrompts(
+    userMessage,
+    history,
+    currentProject,
+    activePageIdx,
+    selectedPanelIdx,
+    options
+  );
+
+  const res = await fetch('/api/comic-assistant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      qualityMode: options.qualityMode,
+      systemInstruction,
+      prompt,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Proxy Gemini (${res.status}): ${errText.slice(0, 140)}`);
+  }
+
+  const data = (await res.json()) as { rawText?: string; modelBadge?: string };
+  if (!data.rawText) {
+    throw new Error('Resposta vazia do proxy Gemini.');
+  }
+
+  return parseAndApplyComicResponse(data.rawText, currentProject, data.modelBadge || 'Gemini');
+}
+
+export async function generateComicImage3D(
+  prompt: string,
+  size: '1024x1024' | '1024x1536' | '1536x1024' = '1024x1024'
+): Promise<string> {
+  const res = await fetch('/api/comic-image', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, size }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Imagem 3D (${res.status}): ${errText.slice(0, 140)}`);
+  }
+
+  const data = (await res.json()) as { dataUrl?: string };
+  if (!data.dataUrl) throw new Error('Resposta vazia ao gerar imagem 3D.');
+  return data.dataUrl;
+}

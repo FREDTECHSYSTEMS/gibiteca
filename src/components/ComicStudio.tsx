@@ -56,15 +56,13 @@ import { fileToDataUrl } from '../utils/importer';
 import { AssistantMessage, processAssistantMessage } from '../utils/studioAssistant';
 import {
   askGeminiComicAssistant,
+  askProxyGeminiComicAssistant,
   GeminiStoryOptions,
+  generateComicImage3D,
   getSavedGeminiKey,
   saveGeminiKey,
   StoryStylePreset,
 } from '../utils/geminiAssistant';
-import {
-  askProxyComicAssistant,
-  generateComicImageWithAi,
-} from '../utils/openaiAssistant';
 
 const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome-1',
@@ -500,8 +498,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
 
       if (!result) {
         try {
-          result = await askProxyComicAssistant(
-            'gemini',
+          result = await askProxyGeminiComicAssistant(
             trimmed,
             nextHistory,
             project,
@@ -654,8 +651,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
       while (cursor < tasks.length) {
         const task = tasks[cursor++];
         try {
-          const dataUrl = await generateComicImageWithAi(
-            '',
+          const dataUrl = await generateComicImage3D(
             task.prompt,
             task.kind === 'cover' ? '1024x1536' : '1024x1024'
           );
@@ -710,7 +706,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     try {
       const isCover = assistantPreviewView === 'cover';
       if (isCover) {
-        const dataUrl = await generateComicImageWithAi('', build3dCoverPrompt(project), '1024x1536');
+        const dataUrl = await generateComicImage3D(build3dCoverPrompt(project), '1024x1536');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
@@ -719,7 +715,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
         }));
         onNotify('Capa ilustrada em 3D com IA!');
       } else {
-        const dataUrl = await generateComicImageWithAi('', build3dPanelPrompt(project, activePanel), '1024x1024');
+        const dataUrl = await generateComicImage3D(build3dPanelPrompt(project, activePanel), '1024x1024');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
