@@ -73,12 +73,12 @@ const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome-1',
   role: 'assistant',
   text:
-    'Olá! Eu sou o **GibiBot**, seu Assistente Criativo de Gibis! Posso inventar histórias completas com seus personagens e diálogos sob medida, sugerir ideias de vilões/títulos ou aplicar várias edições de uma vez.\n\nMe conte sua ideia (ou clique em uma sugestão abaixo)!',
+    'Olá! Eu sou o **GibiBot**, seu assistente criativo com **ChatGPT integrado**! Pode conversar comigo naturalmente como no ChatGPT:\n\n• **Criar um gibi completo em 3D** a partir de qualquer ideia\n• **Ter ideias** de personagens, vilões, títulos e roteiros\n• **Editar qualquer fala, cena ou quadro** na hora (ex.: *"deixa o quadro 2 mais engraçado"*)\n\nO que vamos criar hoje?',
   suggestions: [
     'Um gato ninja chamado Kuro protegendo a pizzaria do bairro contra um robô ladrão',
     'Uma astronauta chamada Luna salvando um planeta de sorvete',
     'Um detetive investigando o sumiço do troféu na escola neon',
-    'Me dá ideias de história',
+    'Vamos criar juntos: me sugira 3 ideias de gibis criativos',
   ],
   timestamp: Date.now(),
 };
@@ -208,7 +208,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     } catch {
       // ignore
     }
-    return getSavedOpenAiKey() ? 'openai' : 'gemini';
+    return 'openai';
   });
   const [showAiConfig, setShowAiConfig] = useState<boolean>(false);
   const [keyDraft, setKeyDraft] = useState<string>(() => getSavedGeminiKey());
@@ -944,15 +944,13 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   GibiBot — Assistente Criativo
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                  {openaiKey || geminiKey
-                    ? (aiProvider === 'openai' && openaiKey) || !geminiKey
-                      ? storyOptions.qualityMode === 'high'
-                        ? 'ChatGPT (GPT-4o) • Qualidade Máxima ✨'
-                        : 'ChatGPT (GPT-4o Mini) • Modo Rápido'
-                      : storyOptions.qualityMode === 'high'
-                        ? 'Gemini 3 Flash • Qualidade Máxima ✨'
-                        : 'Gemini 3.5 Flash Lite • Modo Rápido'
-                    : 'Modo Inteligente Local (ou conecte ChatGPT / Gemini)'}
+                  {aiProvider === 'openai'
+                    ? storyOptions.qualityMode === 'high'
+                      ? 'ChatGPT (GPT-4o) Integrado ✨'
+                      : 'ChatGPT (GPT-4o Mini) Integrado'
+                    : storyOptions.qualityMode === 'high'
+                      ? 'Gemini 3 Flash Integrado ✨'
+                      : 'Gemini 3.5 Flash Lite Integrado'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -974,18 +972,14 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   style={{
                     padding: '4px 9px',
                     fontSize: 11.5,
-                    background: openaiKey || geminiKey ? '#4ade80' : undefined,
-                    color: openaiKey || geminiKey ? '#18181b' : undefined,
+                    background: '#4ade80',
+                    color: '#18181b',
                   }}
                   onClick={() => setShowAiConfig((v) => !v)}
-                  title="Configurar chaves do ChatGPT (OpenAI) e Google Gemini"
+                  title="Configurar provedor de IA (ChatGPT / Gemini) e chaves opcionais"
                 >
                   <KeyRound size={12} />
-                  {openaiKey || geminiKey
-                    ? (aiProvider === 'openai' && openaiKey) || !geminiKey
-                      ? 'ChatGPT Ativo'
-                      : 'Gemini Ativo'
-                    : 'Ativar IA'}
+                  {aiProvider === 'openai' ? 'ChatGPT Ativo' : 'Gemini Ativo'}
                 </button>
                 <span className="status-pill reading" style={{ fontSize: 10 }}>
                   {assistantPreviewView === 'cover'

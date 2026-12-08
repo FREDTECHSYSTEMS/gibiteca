@@ -276,7 +276,7 @@ FORMATO DE RESPOSTA (JSON PURO, sem markdown \`\`\`):
   }
 }
 
-Se o usuário estiver apenas pedindo ideias ou conversando, responda com "shouldUpdateComic": false e dê 3 ideias super criativas.`;
+Se o usuário estiver conversando, tirando dúvidas, pedindo ideias, sinopses ou conselhos criativos (sem pedir para alterar ou gerar o gibi agora), responda naturalmente como um assistente criativo estilo ChatGPT com "shouldUpdateComic": false, respondendo diretamente ao que foi perguntado e oferecendo 3-4 sugestões práticas para o próximo passo.`;
 
   const prompt = `CONTEXTO ATUAL DO GIBI:
 ${JSON.stringify(compactProject)}
