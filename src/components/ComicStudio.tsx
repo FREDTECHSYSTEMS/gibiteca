@@ -62,18 +62,16 @@ import {
   StoryStylePreset,
 } from '../utils/geminiAssistant';
 import {
-  askOpenAiComicAssistant,
   askProxyComicAssistant,
   generateComicImageWithAi,
   getSavedOpenAiKey,
-  saveOpenAiKey,
 } from '../utils/openaiAssistant';
 
 const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome-1',
   role: 'assistant',
   text:
-    'Olá! Eu sou o **GibiBot**, seu assistente criativo com **ChatGPT integrado**! Pode conversar comigo naturalmente como no ChatGPT:\n\n• **Criar um gibi completo em 3D** a partir de qualquer ideia\n• **Ter ideias** de personagens, vilões, títulos e roteiros\n• **Editar qualquer fala, cena ou quadro** na hora (ex.: *"deixa o quadro 2 mais engraçado"*)\n\nO que vamos criar hoje?',
+    'Olá! Eu sou o **GibiBot**, seu assistente criativo com **Google Gemini Pro** integrado! Pode conversar comigo naturalmente:\n\n• **Criar um gibi completo** a partir de qualquer ideia\n• **Ter ideias** de personagens, vilões, títulos e roteiros\n• **Editar qualquer fala, cena ou quadro** na hora (ex.: *"deixa o quadro 2 mais engraçado"*)\n\nO que vamos criar hoje?',
   suggestions: [
     'Um gato ninja chamado Kuro protegendo a pizzaria do bairro contra um robô ladrão',
     'Uma astronauta chamada Luna salvando um planeta de sorvete',
@@ -191,28 +189,18 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   const [illustrateProgress, setIllustrateProgress] = useState<string | null>(null);
   const [auto3dImages, setAuto3dImages] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('gibiteca-auto-3d');
-      return saved === null ? true : saved === 'true';
+      return localStorage.getItem('gibiteca-auto-3d') === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [hasGeneratedOnce, setHasGeneratedOnce] = useState<boolean>(Boolean(initialProject));
   const [undoStack, setUndoStack] = useState<StudioProject[]>([]);
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
-  const [openaiKey, setOpenaiKey] = useState<string>(() => getSavedOpenAiKey());
-  const [aiProvider, setAiProvider] = useState<'openai' | 'gemini'>(() => {
-    try {
-      const saved = localStorage.getItem('gibiteca-ai-provider');
-      if (saved === 'openai' || saved === 'gemini') return saved;
-    } catch {
-      // ignore
-    }
-    return 'openai';
-  });
+  const [openaiKey] = useState<string>(() => getSavedOpenAiKey());
+  const [aiProvider] = useState<'gemini'>('gemini');
   const [showAiConfig, setShowAiConfig] = useState<boolean>(false);
   const [keyDraft, setKeyDraft] = useState<string>(() => getSavedGeminiKey());
-  const [openaiKeyDraft, setOpenaiKeyDraft] = useState<string>(() => getSavedOpenAiKey());
   const [storyOptions, setStoryOptions] = useState<GeminiStoryOptions>({
     style: 'livre',
     targetPages: 3,
@@ -492,40 +480,23 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
       let usedCloudAi = false;
       let fallbackNotice = '';
 
-      const attempts: Array<'openai' | 'gemini'> =
-        aiProvider === 'openai' ? ['openai', 'gemini'] : ['gemini', 'openai'];
+      const availableAttempts: Array<'gemini'> = geminiKey.trim() ? ['gemini'] : [];
 
-      const availableAttempts = attempts.filter((p) =>
-        p === 'openai' ? Boolean(openaiKey.trim()) : Boolean(geminiKey.trim())
-      );
-
-      for (const provider of availableAttempts) {
+      for (const _provider of availableAttempts) {
         try {
-          if (provider === 'openai') {
-            result = await askOpenAiComicAssistant(
-              openaiKey.trim(),
-              trimmed,
-              nextHistory,
-              project,
-              activePageIdx,
-              selectedPanelIdx,
-              storyOptions
-            );
-          } else {
-            result = await askGeminiComicAssistant(
-              geminiKey.trim(),
-              trimmed,
-              nextHistory,
-              project,
-              activePageIdx,
-              selectedPanelIdx,
-              storyOptions
-            );
-          }
+          result = await askGeminiComicAssistant(
+            geminiKey.trim(),
+            trimmed,
+            nextHistory,
+            project,
+            activePageIdx,
+            selectedPanelIdx,
+            storyOptions
+          );
           usedCloudAi = true;
           break;
         } catch (err) {
-          console.warn(`${provider} fallback:`, err);
+          console.warn('gemini fallback:', err);
         }
       }
 
@@ -944,13 +915,9 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   GibiBot — Assistente Criativo
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                  {aiProvider === 'openai'
-                    ? storyOptions.qualityMode === 'high'
-                      ? 'ChatGPT (GPT-4o) Integrado ✨'
-                      : 'ChatGPT (GPT-4o Mini) Integrado'
-                    : storyOptions.qualityMode === 'high'
-                      ? 'Gemini 3 Flash Integrado ✨'
-                      : 'Gemini 3.5 Flash Lite Integrado'}
+                  {storyOptions.qualityMode === 'high'
+                    ? 'Gemini Pro / Flash Integrado ✨'
+                    : 'Gemini Flash Lite Integrado'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -976,10 +943,10 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                     color: '#18181b',
                   }}
                   onClick={() => setShowAiConfig((v) => !v)}
-                  title="Configurar provedor de IA (ChatGPT / Gemini) e chaves opcionais"
+                  title="Configurar chave opcional do Google Gemini"
                 >
                   <KeyRound size={12} />
-                  {aiProvider === 'openai' ? 'ChatGPT Ativo' : 'Gemini Ativo'}
+                  Gemini Pro Ativo
                 </button>
                 <span className="status-pill reading" style={{ fontSize: 10 }}>
                   {assistantPreviewView === 'cover'
@@ -1000,104 +967,59 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   gap: 8,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                    Conectar IA Generativa (ChatGPT ou Google Gemini)
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>Provedor principal:</span>
-                    <select
-                      aria-label="Provedor de IA principal"
-                      value={aiProvider}
-                      onChange={(e) => {
-                        const next = e.target.value as 'openai' | 'gemini';
-                        setAiProvider(next);
-                        try {
-                          localStorage.setItem('gibiteca-ai-provider', next);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      style={{
-                        background: 'var(--bg)',
-                        border: '1.5px solid var(--border)',
-                        borderRadius: 7,
-                        padding: '3px 8px',
-                        fontSize: 12,
-                        fontWeight: 700,
-                      }}
-                    >
-                      <option value="openai">ChatGPT (OpenAI)</option>
-                      <option value="gemini">Google Gemini</option>
-                    </select>
-                  </div>
+                <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                  Chave Google Gemini Pro (opcional — já ativo no servidor)
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                  As chaves ficam salvas apenas no seu navegador. Se um provedor falhar, o outro é usado automaticamente como backup.
+                  O GibiBot já usa a chave configurada no servidor. Se quiser usar uma chave própria do{' '}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: 'var(--accent)', fontWeight: 700 }}
+                  >
+                    Google AI Studio
+                  </a>
+                  , cole abaixo (fica salva só no seu navegador).
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, minWidth: 72 }}>ChatGPT:</span>
-                    <input
-                      type="password"
-                      className="assistant-input"
-                      style={{ padding: '7px 10px', fontSize: 13 }}
-                      placeholder="Cole sua OpenAI API Key (sk-...)..."
-                      value={openaiKeyDraft}
-                      onChange={(e) => setOpenaiKeyDraft(e.target.value)}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, minWidth: 72 }}>Gemini:</span>
-                    <input
-                      type="password"
-                      className="assistant-input"
-                      style={{ padding: '7px 10px', fontSize: 13 }}
-                      placeholder="Cole sua Gemini API Key..."
-                      value={keyDraft}
-                      onChange={(e) => setKeyDraft(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  {(geminiKey || openaiKey) && (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="password"
+                    className="assistant-input"
+                    style={{ padding: '7px 10px', fontSize: 13 }}
+                    placeholder="Cole sua Gemini API Key..."
+                    value={keyDraft}
+                    onChange={(e) => setKeyDraft(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ padding: '7px 12px', fontSize: 12.5 }}
+                    onClick={() => {
+                      saveGeminiKey(keyDraft);
+                      setGeminiKey(keyDraft.trim());
+                      setShowAiConfig(false);
+                      onNotify(keyDraft.trim() ? 'Chave Gemini salva no GibiBot!' : 'Usando chave do servidor.');
+                    }}
+                  >
+                    Salvar
+                  </button>
+                  {geminiKey && (
                     <button
                       type="button"
                       className="btn-ghost"
                       style={{ padding: '7px 10px', fontSize: 12 }}
                       onClick={() => {
                         saveGeminiKey('');
-                        saveOpenAiKey('');
                         setGeminiKey('');
-                        setOpenaiKey('');
                         setKeyDraft('');
-                        setOpenaiKeyDraft('');
                         setShowAiConfig(false);
-                        onNotify('Chaves de IA removidas.');
+                        onNotify('Chave local removida.');
                       }}
                     >
-                      Limpar tudo
+                      Limpar
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ padding: '7px 14px', fontSize: 12.5 }}
-                    onClick={() => {
-                      saveGeminiKey(keyDraft);
-                      saveOpenAiKey(openaiKeyDraft);
-                      setGeminiKey(keyDraft.trim());
-                      setOpenaiKey(openaiKeyDraft.trim());
-                      setShowAiConfig(false);
-                      onNotify(
-                        openaiKeyDraft.trim() || keyDraft.trim()
-                          ? 'Configurações de IA salvas no GibiBot!'
-                          : 'Voltando ao modo inteligente local.'
-                      );
-                    }}
-                  >
-                    Salvar
-                  </button>
                 </div>
               </div>
             )}
@@ -1180,8 +1102,8 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   fontWeight: 700,
                 }}
               >
-                <option value="high">Qualidade Máxima (GPT-4o / Gemini 3)</option>
-                <option value="fast">Rápido (GPT-4o Mini / Flash Lite)</option>
+                <option value="high">Qualidade Máxima (Gemini Pro)</option>
+                <option value="fast">Rápido (Flash Lite)</option>
               </select>
 
               <div style={{ display: 'flex', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' }}>

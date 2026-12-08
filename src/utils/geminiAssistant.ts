@@ -16,8 +16,9 @@ import { AssistantMessage, AssistantResponse } from './studioAssistant';
 
 const GEMINI_KEY_STORAGE = 'gibiteca-gemini-api-key';
 
-// Prioritize Gemini 3 Flash for high-craft creative storytelling, with automatic fallbacks
+// Prioritize Gemini Pro for high-craft creative storytelling, with automatic Flash fallbacks
 const GEMINI_MODELS_QUALITY = [
+  'gemini-3.1-pro-preview',
   'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
@@ -428,6 +429,10 @@ export async function askGeminiComicAssistant(
     throw new Error('Resposta vazia da API Gemini.');
   }
 
-  const modelBadge = usedModel.includes('3-flash') ? 'Gemini 3 Flash' : 'Gemini 3.5 Flash Lite';
+  const modelBadge = usedModel.includes('pro')
+    ? 'Gemini 3.1 Pro'
+    : usedModel.includes('3-flash')
+      ? 'Gemini 3 Flash'
+      : 'Gemini 3.5 Flash Lite';
   return parseAndApplyComicResponse(rawText, currentProject, modelBadge);
 }

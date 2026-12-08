@@ -16,6 +16,7 @@ interface VercelRes {
 }
 
 const GEMINI_MODELS_QUALITY = [
+  'gemini-3.1-pro-preview',
   'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
@@ -111,7 +112,11 @@ async function callGemini(
       if (!rawText) throw new Error('Resposta vazia da API Gemini.');
       return {
         rawText,
-        modelBadge: model.includes('3-flash') ? 'Gemini 3 Flash' : 'Gemini 3.5 Flash Lite',
+        modelBadge: model.includes('pro')
+          ? 'Gemini 3.1 Pro'
+          : model.includes('3-flash')
+            ? 'Gemini 3 Flash'
+            : 'Gemini 3.5 Flash Lite',
       };
     }
 
@@ -147,13 +152,13 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const qualityMode = body.qualityMode === 'fast' ? 'fast' : 'high';
-  const preferred = body.provider === 'gemini' ? 'gemini' : 'openai';
+  const preferred = body.provider === 'openai' ? 'openai' : 'gemini';
 
   const openaiKey = (process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
 
   const order: Array<'openai' | 'gemini'> =
-    preferred === 'openai' ? ['openai', 'gemini'] : ['gemini', 'openai'];
+    preferred === 'gemini' ? ['gemini'] : ['openai', 'gemini'];
 
   const attempts = order.filter((p) => (p === 'openai' ? Boolean(openaiKey) : Boolean(geminiKey)));
   if (attempts.length === 0) {
