@@ -701,7 +701,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   GibiBot — Assistente Criativo
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                  {geminiKey ? 'Conectado à IA Gemini 2.5' : 'Modo Inteligente Local (ou conecte Gemini)'}
+                  {geminiKey ? 'Conectado à IA Gemini ✨' : 'Modo Inteligente Local (ou conecte Gemini)'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -771,7 +771,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                     type="password"
                     className="assistant-input"
                     style={{ padding: '7px 10px', fontSize: 13 }}
-                    placeholder="Cole sua Gemini API Key (AIza...)"
+                    placeholder="Cole sua Gemini API Key..."
                     value={keyDraft}
                     onChange={(e) => setKeyDraft(e.target.value)}
                   />

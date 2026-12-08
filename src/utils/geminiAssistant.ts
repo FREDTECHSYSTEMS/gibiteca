@@ -12,7 +12,7 @@ import {
 import { AssistantMessage, AssistantResponse } from './studioAssistant';
 
 const GEMINI_KEY_STORAGE = 'gibiteca-gemini-api-key';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-flash-latest'];
 
 export function getSavedGeminiKey(): string {
   try {
@@ -191,27 +191,44 @@ ${recentHistory}
 NOVA MENSAGEM DO USUÁRIO:
 ${userMessage}`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.85,
-        responseMimeType: 'application/json',
-      },
-    }),
+  const payload = JSON.stringify({
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.85,
+      responseMimeType: 'application/json',
+    },
   });
 
-  if (!res.ok) {
+  let data: Record<string, unknown> | null = null;
+  let lastError = '';
+
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+
+    if (res.ok) {
+      data = (await res.json()) as Record<string, unknown>;
+      break;
+    }
+
     const errBody = await res.text().catch(() => '');
-    throw new Error(`Erro Gemini (${res.status}): ${errBody.slice(0, 120)}`);
+    lastError = `Erro Gemini [${model}] (${res.status}): ${errBody.slice(0, 140)}`;
+    if (res.status !== 404 && res.status !== 429) {
+      throw new Error(lastError);
+    }
   }
 
-  const data = await res.json();
-  const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+  if (!data) {
+    throw new Error(lastError || 'Nenhum modelo Gemini disponível.');
+  }
+
+  const candidates = data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
+  const rawText: string = candidates?.[0]?.content?.parts?.[0]?.text ?? '';
   if (!rawText) {
     throw new Error('Resposta vazia da API Gemini.');
   }
