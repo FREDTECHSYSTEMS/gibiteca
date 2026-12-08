@@ -125,38 +125,68 @@ function wrapText(text: string, maxChars: number): string[] {
 }
 
 function renderSceneSvg(scene: ScenePreset, w: number, h: number, customBg: string): string {
+  const uid = `${scene}-${w}-${h}`;
   switch (scene) {
     case 'park':
       return `
-        <rect width="${w}" height="${h}" fill="#7DD3FC"/>
-        <circle cx="${Math.round(w * 0.84)}" cy="${Math.round(h * 0.2)}" r="${Math.round(Math.min(w, h) * 0.11)}" fill="#FDE047" stroke="#18181B" stroke-width="4"/>
-        <g fill="#FFFFFF" stroke="#18181B" stroke-width="3">
-          <ellipse cx="${Math.round(w * 0.22)}" cy="${Math.round(h * 0.2)}" rx="46" ry="18"/>
-          <ellipse cx="${Math.round(w * 0.56)}" cy="${Math.round(h * 0.26)}" rx="36" ry="14"/>
+        <defs>
+          <linearGradient id="sky-${uid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38BDF8"/>
+            <stop offset="65%" stop-color="#BAE6FD"/>
+            <stop offset="100%" stop-color="#FEF9C3"/>
+          </linearGradient>
+          <linearGradient id="grass-${uid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4ADE80"/>
+            <stop offset="100%" stop-color="#15803D"/>
+          </linearGradient>
+        </defs>
+        <rect width="${w}" height="${h}" fill="url(#sky-${uid})"/>
+        <circle cx="${Math.round(w * 0.84)}" cy="${Math.round(h * 0.2)}" r="${Math.round(Math.min(w, h) * 0.14)}" fill="#FDE047" fill-opacity="0.35"/>
+        <circle cx="${Math.round(w * 0.84)}" cy="${Math.round(h * 0.2)}" r="${Math.round(Math.min(w, h) * 0.1)}" fill="#FDE047" stroke="#18181B" stroke-width="3.5"/>
+        <g fill="#FFFFFF" fill-opacity="0.92" stroke="#18181B" stroke-width="2.5">
+          <ellipse cx="${Math.round(w * 0.22)}" cy="${Math.round(h * 0.19)}" rx="48" ry="18"/>
+          <ellipse cx="${Math.round(w * 0.26)}" cy="${Math.round(h * 0.16)}" rx="28" ry="14" stroke="none"/>
+          <ellipse cx="${Math.round(w * 0.56)}" cy="${Math.round(h * 0.25)}" rx="38" ry="14"/>
         </g>
-        <path d="M0,${Math.round(h * 0.66)} Q${Math.round(w * 0.35)},${Math.round(h * 0.54)} ${Math.round(w * 0.7)},${Math.round(h * 0.66)} T${w},${Math.round(h * 0.62)} L${w},${h} L0,${h} Z" fill="#4ADE80" stroke="#18181B" stroke-width="4"/>
+        <path d="M0,${Math.round(h * 0.64)} Q${Math.round(w * 0.35)},${Math.round(h * 0.54)} ${Math.round(w * 0.72)},${Math.round(h * 0.65)} T${w},${Math.round(h * 0.6)} L${w},${h} L0,${h} Z" fill="url(#grass-${uid})" stroke="#18181B" stroke-width="3.5"/>
       `;
 
     case 'city':
       return `
-        <rect width="${w}" height="${h}" fill="#93C5FD"/>
-        <g fill="#64748B" stroke="#18181B" stroke-width="3.5">
+        <defs>
+          <linearGradient id="citysky-${uid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#60A5FA"/>
+            <stop offset="100%" stop-color="#DBEAFE"/>
+          </linearGradient>
+        </defs>
+        <rect width="${w}" height="${h}" fill="url(#citysky-${uid})"/>
+        <g fill="#475569" stroke="#18181B" stroke-width="3">
           <rect x="${Math.round(w * 0.04)}" y="${Math.round(h * 0.34)}" width="${Math.round(w * 0.16)}" height="${h}"/>
-          <rect x="${Math.round(w * 0.22)}" y="${Math.round(h * 0.22)}" width="${Math.round(w * 0.18)}" height="${h}"/>
-          <rect x="${Math.round(w * 0.58)}" y="${Math.round(h * 0.26)}" width="${Math.round(w * 0.17)}" height="${h}"/>
-          <rect x="${Math.round(w * 0.77)}" y="${Math.round(h * 0.38)}" width="${Math.round(w * 0.2)}" height="${h}"/>
+          <rect x="${Math.round(w * 0.22)}" y="${Math.round(h * 0.2)}" width="${Math.round(w * 0.19)}" height="${h}" fill="#64748B"/>
+          <rect x="${Math.round(w * 0.58)}" y="${Math.round(h * 0.24)}" width="${Math.round(w * 0.18)}" height="${h}" fill="#64748B"/>
+          <rect x="${Math.round(w * 0.78)}" y="${Math.round(h * 0.36)}" width="${Math.round(w * 0.2)}" height="${h}"/>
         </g>
-        <g fill="#FEF08A">
-          <rect x="${Math.round(w * 0.25)}" y="${Math.round(h * 0.3)}" width="14" height="18"/>
-          <rect x="${Math.round(w * 0.31)}" y="${Math.round(h * 0.3)}" width="14" height="18"/>
-          <rect x="${Math.round(w * 0.62)}" y="${Math.round(h * 0.34)}" width="14" height="18"/>
+        <g fill="#FEF08A" fill-opacity="0.9">
+          <rect x="${Math.round(w * 0.25)}" y="${Math.round(h * 0.28)}" width="14" height="18" rx="2"/>
+          <rect x="${Math.round(w * 0.32)}" y="${Math.round(h * 0.28)}" width="14" height="18" rx="2"/>
+          <rect x="${Math.round(w * 0.25)}" y="${Math.round(h * 0.4)}" width="14" height="18" rx="2"/>
+          <rect x="${Math.round(w * 0.62)}" y="${Math.round(h * 0.32)}" width="14" height="18" rx="2"/>
+          <rect x="${Math.round(w * 0.69)}" y="${Math.round(h * 0.32)}" width="14" height="18" rx="2"/>
         </g>
-        <rect x="0" y="${Math.round(h * 0.76)}" width="${w}" height="${Math.round(h * 0.24)}" fill="#CBD5E1" stroke="#18181B" stroke-width="4"/>
+        <rect x="0" y="${Math.round(h * 0.76)}" width="${w}" height="${Math.round(h * 0.24)}" fill="#94A3B8" stroke="#18181B" stroke-width="4"/>
+        <line x1="0" y1="${Math.round(h * 0.86)}" x2="${w}" y2="${Math.round(h * 0.86)}" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="22 18"/>
       `;
 
     case 'space':
       return `
-        <rect width="${w}" height="${h}" fill="#0F172A"/>
+        <defs>
+          <radialGradient id="sp-${uid}" cx="35%" cy="30%" r="80%">
+            <stop offset="0%" stop-color="#312E81"/>
+            <stop offset="60%" stop-color="#0F172A"/>
+            <stop offset="100%" stop-color="#020617"/>
+          </radialGradient>
+        </defs>
+        <rect width="${w}" height="${h}" fill="url(#sp-${uid})"/>
         <g fill="#FEF08A">
           <circle cx="${Math.round(w * 0.12)}" cy="${Math.round(h * 0.18)}" r="3"/>
           <circle cx="${Math.round(w * 0.28)}" cy="${Math.round(h * 0.12)}" r="4"/>
@@ -168,6 +198,7 @@ function renderSceneSvg(scene: ScenePreset, w: number, h: number, customBg: stri
         <g transform="translate(${Math.round(w * 0.78)},${Math.round(h * 0.34)})">
           <ellipse cx="0" cy="0" rx="88" ry="20" transform="rotate(-18)" fill="none" stroke="#FACC15" stroke-width="8"/>
           <circle cx="0" cy="0" r="46" fill="#EA580C" stroke="#18181B" stroke-width="4"/>
+          <circle cx="-14" cy="-14" r="16" fill="#FDBA74" fill-opacity="0.35"/>
         </g>
         <circle cx="${Math.round(w * 0.16)}" cy="${Math.round(h * 0.56)}" r="24" fill="#38BDF8" stroke="#18181B" stroke-width="3"/>
       `;
@@ -247,54 +278,84 @@ function renderSceneSvg(scene: ScenePreset, w: number, h: number, customBg: stri
 
 function renderFaceExpression(mood: CharacterMood, isDark = false): string {
   const stroke = isDark ? '#FFFFFF' : '#18181B';
+  const eyePair = (pupilOffsetY = 0) => `
+    <ellipse cx="-11" cy="-2" rx="6.5" ry="7.5" fill="#FFFFFF" stroke="#18181B" stroke-width="2.2"/>
+    <ellipse cx="11" cy="-2" rx="6.5" ry="7.5" fill="#FFFFFF" stroke="#18181B" stroke-width="2.2"/>
+    <circle cx="-10.5" cy="${-1 + pupilOffsetY}" r="3.6" fill="#18181B"/>
+    <circle cx="11.5" cy="${-1 + pupilOffsetY}" r="3.6" fill="#18181B"/>
+    <circle cx="-12" cy="${-3 + pupilOffsetY}" r="1.4" fill="#FFFFFF"/>
+    <circle cx="10" cy="${-3 + pupilOffsetY}" r="1.4" fill="#FFFFFF"/>
+  `;
+  const cheeks = `<ellipse cx="-19" cy="8" rx="4.5" ry="2.5" fill="#FB7185" fill-opacity="0.45"/><ellipse cx="19" cy="8" rx="4.5" ry="2.5" fill="#FB7185" fill-opacity="0.45"/>`;
+
   switch (mood) {
     case 'surprised':
       return `
-        <circle cx="-11" cy="-2" r="5" fill="${stroke}"/>
-        <circle cx="11" cy="-2" r="5" fill="${stroke}"/>
-        <ellipse cx="0" cy="14" rx="8" ry="10" fill="#EF4444" stroke="${stroke}" stroke-width="3"/>
+        ${eyePair(-1)}
+        <path d="M-17,-13 Q-11,-17 -5,-13" fill="none" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M5,-13 Q11,-17 17,-13" fill="none" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>
+        <ellipse cx="0" cy="15" rx="7.5" ry="9.5" fill="#EF4444" stroke="${stroke}" stroke-width="2.8"/>
       `;
     case 'angry':
       return `
-        <line x1="-18" y1="-10" x2="-5" y2="-4" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
-        <line x1="18" y1="-10" x2="5" y2="-4" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
-        <circle cx="-10" cy="0" r="4" fill="${stroke}"/>
-        <circle cx="10" cy="0" r="4" fill="${stroke}"/>
-        <path d="M-11,17 Q0,9 11,17" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        ${eyePair(1)}
+        <line x1="-18" y1="-12" x2="-4" y2="-6" stroke="${stroke}" stroke-width="3.6" stroke-linecap="round"/>
+        <line x1="18" y1="-12" x2="4" y2="-6" stroke="${stroke}" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M-11,17 Q0,9 11,17" fill="none" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round"/>
       `;
     case 'thinking':
       return `
-        <circle cx="-10" cy="-2" r="4" fill="${stroke}"/>
-        <circle cx="10" cy="-2" r="4" fill="${stroke}"/>
-        <line x1="-9" y1="14" x2="9" y2="12" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        ${eyePair(-2)}
+        <line x1="-17" y1="-12" x2="-5" y2="-11" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M5,-13 Q11,-17 17,-12" fill="none" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="-8" y1="15" x2="9" y2="12" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round"/>
       `;
     case 'laugh':
       return `
-        <path d="M-16,-2 Q-10,-9 -4,-2" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
-        <path d="M4,-2 Q10,-9 16,-2" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
-        <path d="M-14,9 Q0,26 14,9 Z" fill="#EF4444" stroke="${stroke}" stroke-width="3"/>
+        ${cheeks}
+        <path d="M-16,-2 Q-10,-10 -4,-2" fill="none" stroke="${stroke}" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M4,-2 Q10,-10 16,-2" fill="none" stroke="${stroke}" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M-14,9 Q0,27 14,9 Z" fill="#EF4444" stroke="${stroke}" stroke-width="2.8"/>
+        <path d="M-10,9 L10,9 L8,13 L-8,13 Z" fill="#FFFFFF"/>
       `;
     case 'happy':
     default:
       return `
-        <circle cx="-10" cy="-1" r="4.2" fill="${stroke}"/>
-        <circle cx="10" cy="-1" r="4.2" fill="${stroke}"/>
-        <path d="M-12,11 Q0,22 12,11" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        ${cheeks}
+        ${eyePair(0)}
+        <path d="M-12,11 Q0,22 12,11" fill="none" stroke="${stroke}" stroke-width="3.4" stroke-linecap="round"/>
       `;
   }
+}
+
+function renderCharacterArms(shirtColor: string, skinColor = '#FDBA74'): string {
+  return `
+    <path d="M-24,38 Q-44,54 -38,74" fill="none" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
+    <path d="M-24,38 Q-44,54 -38,74" fill="none" stroke="${shirtColor}" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="-38" cy="76" r="7.5" fill="${skinColor}" stroke="#18181B" stroke-width="3"/>
+    <path d="M24,38 Q46,48 44,68" fill="none" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
+    <path d="M24,38 Q46,48 44,68" fill="none" stroke="${shirtColor}" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="44" cy="70" r="7.5" fill="${skinColor}" stroke="#18181B" stroke-width="3"/>
+  `;
 }
 
 function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale: number): string {
   if (char.type === 'none') return '';
   const c = escapeXml(char.color || '#EF4444');
   const face = renderFaceExpression(char.mood);
+  const shadow = `<ellipse cx="0" cy="108" rx="34" ry="8" fill="#18181B" fill-opacity="0.22"/>`;
+  const headHighlight = `<ellipse cx="-11" cy="-14" rx="11" ry="6" transform="rotate(-25 -11 -14)" fill="#FFFFFF" fill-opacity="0.28"/>`;
 
   switch (char.type) {
     case 'boy':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
-          <rect x="-26" y="30" width="52" height="74" rx="14" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          ${shadow}
+          ${renderCharacterArms(c, '#FDBA74')}
+          <rect x="-26" y="30" width="52" height="74" rx="16" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <path d="M-10,30 L0,40 L10,30" fill="#FFFFFF" stroke="#18181B" stroke-width="2.5"/>
           <circle cx="0" cy="0" r="34" fill="#FDBA74" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           <path d="M-34,-6 Q-26,-42 4,-38 Q34,-36 35,-6 Q16,-22 -2,-20 Q-20,-20 -34,-6 Z" fill="#18181B"/>
           ${face}
         </g>`;
@@ -302,10 +363,13 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
     case 'girl':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
+          ${renderCharacterArms(c, '#FED7AA')}
           <circle cx="-34" cy="-8" r="14" fill="#78350F" stroke="#18181B" stroke-width="3.5"/>
           <circle cx="34" cy="-8" r="14" fill="#78350F" stroke="#18181B" stroke-width="3.5"/>
           <path d="M-28,32 L28,32 L38,104 L-38,104 Z" fill="${c}" stroke="#18181B" stroke-width="4"/>
           <circle cx="0" cy="0" r="34" fill="#FED7AA" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           <path d="M-34,-4 Q-20,-42 0,-38 Q22,-42 34,-4 Q14,-22 0,-18 Q-14,-22 -34,-4 Z" fill="#78350F"/>
           ${face}
         </g>`;
@@ -313,23 +377,29 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
     case 'hero':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
-          <path d="M-32,32 L32,32 L48,108 L-48,108 Z" fill="#FACC15" stroke="#18181B" stroke-width="4"/>
-          <rect x="-26" y="30" width="52" height="74" rx="12" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          ${shadow}
+          <path d="M-32,32 L32,32 L50,108 L-50,108 Z" fill="#FACC15" stroke="#18181B" stroke-width="4"/>
+          ${renderCharacterArms(c, '#FDBA74')}
+          <rect x="-26" y="30" width="52" height="74" rx="14" fill="${c}" stroke="#18181B" stroke-width="4"/>
           <polygon points="0,46 6,62 20,62 9,70 13,84 0,75 -13,84 -9,70 -20,62 -6,62" fill="#FACC15" stroke="#18181B" stroke-width="2"/>
           <circle cx="0" cy="0" r="34" fill="#FDBA74" stroke="#18181B" stroke-width="4"/>
           <path d="M-34,-8 Q-18,-42 18,-36 Q36,-32 34,-8 Z" fill="#18181B"/>
-          <rect x="-28" y="-11" width="56" height="16" rx="8" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          <rect x="-28" y="-12" width="56" height="18" rx="9" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          ${headHighlight}
           ${renderFaceExpression(char.mood, true)}
         </g>`;
 
     case 'robot':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
+          ${renderCharacterArms('#CBD5E1', '#94A3B8')}
           <line x1="0" y1="-48" x2="0" y2="-30" stroke="#18181B" stroke-width="4"/>
           <circle cx="0" cy="-52" r="8" fill="#FACC15" stroke="#18181B" stroke-width="3"/>
-          <rect x="-28" y="30" width="56" height="72" rx="10" fill="#CBD5E1" stroke="#18181B" stroke-width="4"/>
+          <rect x="-28" y="30" width="56" height="72" rx="12" fill="#CBD5E1" stroke="#18181B" stroke-width="4"/>
           <circle cx="0" cy="60" r="11" fill="${c}" stroke="#18181B" stroke-width="3"/>
-          <rect x="-34" y="-30" width="68" height="56" rx="12" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <rect x="-34" y="-30" width="68" height="56" rx="14" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           <rect x="-24" y="-18" width="48" height="32" rx="7" fill="#0F172A"/>
           ${renderFaceExpression(char.mood, true)}
         </g>`;
@@ -337,8 +407,11 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
     case 'detective':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
+          ${renderCharacterArms(c, '#FED7AA')}
           <path d="M-34,30 L34,30 L44,106 L-44,106 Z" fill="${c}" stroke="#18181B" stroke-width="4"/>
           <circle cx="0" cy="0" r="32" fill="#FED7AA" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           <ellipse cx="0" cy="-22" rx="46" ry="10" fill="#18181B"/>
           <path d="M-26,-22 L-18,-50 Q0,-42 18,-50 L26,-22 Z" fill="#18181B"/>
           <rect x="-24" y="-29" width="48" height="6" fill="#FACC15"/>
@@ -348,9 +421,12 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
     case 'ninja':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
           <path d="M22,26 Q66,6 88,30 Q62,44 26,38 Z" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          ${renderCharacterArms('#18181B', '#FFF7ED')}
           <path d="M-30,30 L30,30 L42,106 L-42,106 Z" fill="#18181B"/>
           <circle cx="0" cy="0" r="32" fill="#18181B" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           <rect x="-26" y="-12" width="52" height="20" rx="8" fill="#FFF7ED"/>
           <rect x="-32" y="-24" width="64" height="10" fill="${c}" stroke="#18181B" stroke-width="2.5"/>
           <circle cx="-10" cy="-2" r="4" fill="#18181B"/>
@@ -360,20 +436,29 @@ function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale
     case 'astronaut':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
+          ${renderCharacterArms('#F8FAFC', '#CBD5E1')}
           <rect x="-30" y="30" width="60" height="74" rx="16" fill="#F8FAFC" stroke="#18181B" stroke-width="4"/>
           <rect x="-14" y="48" width="28" height="22" rx="5" fill="${c}" stroke="#18181B" stroke-width="3"/>
           <circle cx="0" cy="0" r="38" fill="#F8FAFC" stroke="#18181B" stroke-width="4"/>
           <ellipse cx="0" cy="2" rx="28" ry="24" fill="#38BDF8" stroke="#18181B" stroke-width="3.5"/>
+          ${headHighlight}
           ${face}
         </g>`;
 
     case 'cat':
       return `
         <g transform="translate(${cx},${cy}) scale(${scale})">
+          ${shadow}
+          <path d="M24,84 Q56,74 58,48" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round"/>
+          <path d="M24,84 Q56,74 58,48" fill="none" stroke="#18181B" stroke-width="10" stroke-opacity="0.15" stroke-linecap="round"/>
+          ${renderCharacterArms(c, c)}
           <ellipse cx="0" cy="64" rx="28" ry="38" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <ellipse cx="0" cy="66" rx="15" ry="22" fill="#FFF7ED" fill-opacity="0.7"/>
           <polygon points="-28,-16 -34,-46 -6,-28" fill="${c}" stroke="#18181B" stroke-width="4" stroke-linejoin="round"/>
           <polygon points="28,-16 34,-46 6,-28" fill="${c}" stroke="#18181B" stroke-width="4" stroke-linejoin="round"/>
           <circle cx="0" cy="0" r="32" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          ${headHighlight}
           ${face}
           <line x1="-38" y1="6" x2="-18" y2="8" stroke="#18181B" stroke-width="2.5"/>
           <line x1="18" y1="8" x2="38" y2="6" stroke="#18181B" stroke-width="2.5"/>

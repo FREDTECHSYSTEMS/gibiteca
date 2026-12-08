@@ -162,16 +162,26 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   let lastError = '';
+  let fallbackWarning = '';
   for (const provider of attempts) {
     try {
       const result =
         provider === 'openai'
           ? await callOpenAi(openaiKey, systemInstruction, prompt, qualityMode)
           : await callGemini(geminiKey, systemInstruction, prompt, qualityMode);
-      res.status(200).json(result);
+      res.status(200).json({
+        ...result,
+        usedProvider: provider,
+        warning: fallbackWarning || undefined,
+      });
       return;
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
+      if (provider === 'openai' && lastError.includes('credit_balance_exhausted')) {
+        fallbackWarning = 'Chave OpenAI sem créditos na plataforma OpenAI — usando Gemini como fallback.';
+      } else if (!fallbackWarning) {
+        fallbackWarning = `${provider} indisponível (${lastError.slice(0, 80)}) — usando fallback.`;
+      }
     }
   }
 

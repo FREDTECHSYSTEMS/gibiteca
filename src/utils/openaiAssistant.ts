@@ -131,16 +131,20 @@ export async function askProxyComicAssistant(
     throw new Error(`Proxy IA (${res.status}): ${errText.slice(0, 140)}`);
   }
 
-  const data = (await res.json()) as { rawText?: string; modelBadge?: string };
+  const data = (await res.json()) as { rawText?: string; modelBadge?: string; warning?: string };
   if (!data.rawText) {
     throw new Error('Resposta vazia do proxy de IA.');
   }
 
-  return parseAndApplyComicResponse(
+  const parsed = parseAndApplyComicResponse(
     data.rawText,
     currentProject,
     data.modelBadge || (provider === 'openai' ? 'ChatGPT' : 'Gemini')
   );
+  if (data.warning) {
+    parsed.reply = `${parsed.reply}\n\n*(Nota: ${data.warning})*`;
+  }
+  return parsed;
 }
 
 export async function generateComicImageWithAi(

@@ -13,6 +13,73 @@ interface VercelRes {
   json: (data: unknown) => void;
 }
 
+async function generateWithOpenAi(
+  apiKey: string,
+  prompt: string,
+  size: '1024x1024' | '1024x1536' | '1536x1024'
+): Promise<string> {
+  const response = await fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: 'gpt-image-1',
+      prompt,
+      n: 1,
+      size,
+    }),
+  });
+
+  if (response.ok) {
+    const data = (await response.json()) as {
+      data?: Array<{ b64_json?: string; url?: string }>;
+    };
+    const item = data.data?.[0];
+    if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
+    if (item?.url) return item.url;
+  }
+
+  const errText = await response.text().catch(() => '');
+  throw new Error(`OpenAI Image (${response.status}): ${errText.slice(0, 180)}`);
+}
+
+async function generateWithGemini(apiKey: string, prompt: string): Promise<string> {
+  const models = ['gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
+  let lastErr = '';
+
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['IMAGE'] },
+      }),
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
+        }>;
+      };
+      const imgPart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (imgPart?.inlineData?.data) {
+        const mime = imgPart.inlineData.mimeType || 'image/png';
+        return `data:${mime};base64,${imgPart.inlineData.data}`;
+      }
+    }
+
+    const errText = await response.text().catch(() => '');
+    lastErr = `Gemini Image [${model}] (${response.status}): ${errText.slice(0, 140)}`;
+  }
+
+  throw new Error(lastErr || 'Gemini Image indisponível.');
+}
+
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -34,56 +101,35 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   }
 
   const openaiKey = (process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || '').trim();
-  if (!openaiKey) {
-    res.status(503).json({ error: 'OPENAI_API_KEY não configurada no servidor Vercel.' });
+  const geminiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
+
+  if (!openaiKey && !geminiKey) {
+    res.status(503).json({ error: 'Nenhuma chave de IA configurada no servidor Vercel.' });
     return;
   }
 
   const size = body.size || '1024x1024';
-  const models: Array<{ model: string; size: string; responseFormat?: string }> = [
-    { model: 'gpt-image-1', size },
-    { model: 'dall-e-3', size: size === '1024x1536' ? '1024x1792' : size === '1536x1024' ? '1792x1024' : '1024x1024', responseFormat: 'b64_json' },
-  ];
+  const errors: string[] = [];
 
-  let lastError = '';
-  for (const cfg of models) {
-    const payload: Record<string, unknown> = {
-      model: cfg.model,
-      prompt,
-      n: 1,
-      size: cfg.size,
-    };
-    if (cfg.responseFormat) {
-      payload.response_format = cfg.responseFormat;
+  if (openaiKey) {
+    try {
+      const dataUrl = await generateWithOpenAi(openaiKey, prompt, size);
+      res.status(200).json({ dataUrl, provider: 'openai' });
+      return;
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
     }
-
-    const response = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${openaiKey}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (response.ok) {
-      const data = (await response.json()) as {
-        data?: Array<{ b64_json?: string; url?: string }>;
-      };
-      const item = data.data?.[0];
-      if (item?.b64_json) {
-        res.status(200).json({ dataUrl: `data:image/png;base64,${item.b64_json}` });
-        return;
-      }
-      if (item?.url) {
-        res.status(200).json({ dataUrl: item.url });
-        return;
-      }
-    }
-
-    const errText = await response.text().catch(() => '');
-    lastError = `OpenAI Image [${cfg.model}] (${response.status}): ${errText.slice(0, 140)}`;
   }
 
-  res.status(502).json({ error: lastError || 'Falha ao gerar ilustração com IA.' });
+  if (geminiKey) {
+    try {
+      const dataUrl = await generateWithGemini(geminiKey, prompt);
+      res.status(200).json({ dataUrl, provider: 'gemini' });
+      return;
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  res.status(502).json({ error: errors.join(' | ') || 'Falha ao gerar ilustração com IA.' });
 }
