@@ -3,7 +3,9 @@ import {
   CharacterMood,
   CharacterType,
   HorizontalPos,
+  PanelEffectType,
   PanelLayoutType,
+  PanelShotType,
   ScenePreset,
   StudioPage,
   StudioPanel,
@@ -38,7 +40,7 @@ export type StoryStylePreset =
 
 export interface GeminiStoryOptions {
   style: StoryStylePreset;
-  targetPages: 2 | 3 | 4;
+  targetPages: 2 | 3 | 4 | 6;
   qualityMode: 'high' | 'fast';
 }
 
@@ -83,6 +85,8 @@ const VALID_PROPS: StudioProp[] = [
   'lightning',
   'heart',
 ];
+const VALID_SHOTS: PanelShotType[] = ['wide', 'medium', 'closeup', 'dramatic'];
+const VALID_EFFECTS: PanelEffectType[] = ['none', 'speedlines', 'sparkle', 'impact', 'rain', 'night'];
 
 const STYLE_GUIDANCE: Record<StoryStylePreset, string> = {
   livre: 'Escolha o tom que melhor combina com a ideia do usuário (equilíbrio de emoção, humor e criatividade).',
@@ -111,6 +115,8 @@ function sanitizePanel(raw: Record<string, unknown>, existing?: StudioPanel): St
     customBgColor: typeof raw.customBgColor === 'string' ? raw.customBgColor : existing?.customBgColor ?? '#FFFFFF',
     customImageUrl: existing?.customImageUrl,
     prop: pickValid(raw.prop, VALID_PROPS, existing?.prop ?? 'none'),
+    shot: pickValid(raw.shot, VALID_SHOTS, existing?.shot ?? 'medium'),
+    effect: pickValid(raw.effect, VALID_EFFECTS, existing?.effect ?? 'none'),
     narration: typeof raw.narration === 'string' ? raw.narration : existing?.narration ?? '',
     char1: {
       type: pickValid(c1.type, VALID_CHARS, existing?.char1.type ?? 'hero'),
@@ -194,6 +200,8 @@ export function buildComicPrompts(
       panels: pg.panels.map((p) => ({
         scene: p.scene,
         prop: p.prop ?? 'none',
+        shot: p.shot ?? 'medium',
+        effect: p.effect ?? 'none',
         narration: p.narration,
         char1: p.char1,
         char2: p.char2,
@@ -222,10 +230,13 @@ DIRETRIZES DE QUALIDADE EDITORIAL (OBRIGATÓRIAS):
    - Cada personagem deve ter voz própria, humor, personalidade e reações autênticas em português brasileiro natural.
    - A **narração (legenda amarela)** deve trazer subtexto, ironia ou passagem de tempo — NUNCA repetir o que já está no balão de fala!
    - Mantenha falas ágeis e legíveis (máx ~72 caracteres por balão) para caber com perfeição no quadrinho.
-3. **Continuidade Visual Impecável**:
+3. **Continuidade Visual & Direção Cinematográfica Impecável**:
    - Mantenha o MESMO tipo e a MESMA cor de roupa (hex) para cada personagem ao longo de todas as páginas!
+   - Varie o enquadramento (**shot**) entre quadros para dar ritmo de cinema: "wide" para apresentar cenário/ação aberta, "medium" para diálogo normal, "closeup" para reações emocionais/piadas e "dramatic" para momentos épicos!
+   - Use **effect** para dar clima visual de gibi real: "speedlines" em corridas/golpes, "impact" em explosões/revelações, "sparkle" em magia/vitória, "rain" em drama/mistério, "night" em cenas noturnas, ou "none".
    - Use **prop** (objeto visual do quadro) para reforçar visualmente a cena (ex: "pizza", "cake", "trophy", "treasure", "book", "crystal", "magnifier", "rocket", "icecream", "lightning", "heart", ou "none").
-   - Alterne expressões ("mood") conforme a emoção real de cada fala, use balões "thought" para pensamentos irônicos e "shout" apenas nos momentos de impacto!
+   - Alterne expressões ("mood") conforme a emoção real de cada fala, use balões "thought" para pensamentos irônicos e "shout" (balão explosivo!) apenas nos momentos de impacto!
+   - Use **sfx** (onomatopeias vibrantes como "POW!", "ZAP!", "CRASH!", "GULP!", "TCHAM!") nos quadros de ação ou comédia física.
 4. **Estilo Escolhido**: ${STYLE_GUIDANCE[options.style]}
 
 FORMATO DE RESPOSTA (JSON PURO, sem markdown \`\`\`):
@@ -250,6 +261,8 @@ FORMATO DE RESPOSTA (JSON PURO, sem markdown \`\`\`):
           {
             "scene": "park"|"city"|"space"|"school"|"forest"|"neon"|"beach"|"action"|"room"|"blank",
             "prop": "none"|"pizza"|"cake"|"trophy"|"treasure"|"book"|"crystal"|"magnifier"|"rocket"|"icecream"|"lightning"|"heart",
+            "shot": "wide"|"medium"|"closeup"|"dramatic",
+            "effect": "none"|"speedlines"|"sparkle"|"impact"|"rain"|"night",
             "narration": "Legenda curta opcional",
             "char1": { "type": "boy"|"girl"|"hero"|"robot"|"detective"|"ninja"|"astronaut"|"cat"|"none", "mood": "happy"|"surprised"|"angry"|"thinking"|"laugh", "color": "#hex", "position": "left"|"center"|"right" },
             "char2": { "type": "...", "mood": "...", "color": "#hex", "position": "right"|"center"|"left" },

@@ -64,6 +64,7 @@ import {
 import {
   askOpenAiComicAssistant,
   askProxyComicAssistant,
+  generateComicImageWithAi,
   getSavedOpenAiKey,
   saveOpenAiKey,
 } from '../utils/openaiAssistant';
@@ -186,6 +187,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   const [messages, setMessages] = useState<AssistantMessage[]>([WELCOME_MESSAGE]);
   const [chatInput, setChatInput] = useState('');
   const [assistantThinking, setAssistantThinking] = useState(false);
+  const [illustratingAi, setIllustratingAi] = useState(false);
   const [hasGeneratedOnce, setHasGeneratedOnce] = useState<boolean>(Boolean(initialProject));
   const [undoStack, setUndoStack] = useState<StudioProject[]>([]);
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
@@ -626,6 +628,57 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     }
   };
 
+  const handleIllustrateWithAi = async () => {
+    if (illustratingAi || assistantThinking) return;
+    setIllustratingAi(true);
+    try {
+      const isCover = assistantPreviewView === 'cover';
+      if (isCover) {
+        const prompt = `Vibrant Brazilian comic book cover illustration (no text, no letters, no speech bubbles), dynamic bold ink lines, expressive cel-shaded colors. Series theme: "${project.series} - ${project.subtitle}", genre: ${project.genre}. Setting: ${project.cover.scene}, main character: ${project.cover.character}. Story synopsis: ${project.synopsis}`;
+        const dataUrl = await generateComicImageWithAi(openaiKey, prompt, '1024x1536');
+        setUndoStack((prev) => [...prev.slice(-14), project]);
+        setProject((prev) => ({
+          ...prev,
+          cover: { ...prev.cover, customImageUrl: dataUrl },
+          updatedAt: Date.now(),
+        }));
+        onNotify('Capa ilustrada com IA!');
+      } else {
+        const pnl = activePanel;
+        const charDesc = [
+          pnl.char1.type !== 'none' ? `${pnl.char1.type} (${pnl.char1.mood})` : '',
+          pnl.char2.type !== 'none' ? `${pnl.char2.type} (${pnl.char2.mood})` : '',
+        ]
+          .filter(Boolean)
+          .join(' and ');
+        const contextText = [pnl.narration, pnl.bubble1.text, pnl.bubble2.text].filter(Boolean).join(' / ');
+        const prompt = `Comic book panel art (no text, no letters, no speech bubbles), bold ink outlines, vibrant cel-shaded comic colors, ${pnl.shot ?? 'medium'} camera shot. Scene: ${pnl.scene}, prop: ${pnl.prop ?? 'none'}, effect: ${pnl.effect ?? 'none'}. Characters: ${charDesc || 'expressive comic characters'}. Action context: ${contextText || project.synopsis}`;
+        const dataUrl = await generateComicImageWithAi(openaiKey, prompt, '1024x1024');
+        setUndoStack((prev) => [...prev.slice(-14), project]);
+        setProject((prev) => ({
+          ...prev,
+          pages: prev.pages.map((pg, pi) =>
+            pi === activePageIdx
+              ? {
+                  ...pg,
+                  panels: pg.panels.map((p, qi) =>
+                    qi === selectedPanelIdx ? { ...p, customImageUrl: dataUrl } : p
+                  ),
+                }
+              : pg
+          ),
+          updatedAt: Date.now(),
+        }));
+        onNotify(`Quadro ${selectedPanelIdx + 1} da Página ${activePageIdx + 1} ilustrado com IA!`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao gerar ilustração com IA.';
+      onNotify(msg);
+    } finally {
+      setIllustratingAi(false);
+    }
+  };
+
   const handleSurpriseStory = () => {
     const themes = [
       'uma aventura original envolvendo uma padaria mágica no Rio de Janeiro',
@@ -1000,7 +1053,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                 onChange={(e) =>
                   setStoryOptions((prev) => ({
                     ...prev,
-                    targetPages: Number(e.target.value) as 2 | 3 | 4,
+                    targetPages: Number(e.target.value) as 2 | 3 | 4 | 6,
                   }))
                 }
                 style={{
@@ -1015,6 +1068,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                 <option value={2}>2 páginas</option>
                 <option value={3}>3 páginas (Ideal)</option>
                 <option value={4}>4 páginas (Especial)</option>
+                <option value={6}>6 páginas (Edição Completa)</option>
               </select>
 
               <select
@@ -1044,9 +1098,23 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
                   type="button"
                   className="chip"
                   style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  disabled={assistantThinking || illustratingAi}
+                  onClick={handleIllustrateWithAi}
+                  title="Gerar arte de quadrinho com IA (DALL-E / GPT Image) para a capa ou quadro atual"
+                >
+                  {illustratingAi
+                    ? '🎨 Ilustrando...'
+                    : assistantPreviewView === 'cover'
+                      ? '🎨 Ilustrar Capa'
+                      : '🎨 Ilustrar Quadro'}
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
                   disabled={assistantThinking}
                   onClick={handleSurpriseStory}
-                  title="Pedir ao Gemini uma história inédita completa"
+                  title="Pedir à IA uma história inédita completa"
                 >
                   ✨ História Surpresa
                 </button>

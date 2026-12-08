@@ -146,12 +146,18 @@ export interface DrawStroke {
   points: { x: number; y: number }[]; // normalized 0..1 inside the panel
 }
 
+export type PanelShotType = 'wide' | 'medium' | 'closeup' | 'dramatic';
+
+export type PanelEffectType = 'none' | 'speedlines' | 'sparkle' | 'impact' | 'rain' | 'night';
+
 export interface StudioPanel {
   id: string;
   scene: ScenePreset;
   customBgColor: string;
   customImageUrl?: string;
   prop?: StudioProp;
+  shot?: PanelShotType;
+  effect?: PanelEffectType;
   narration: string;
   char1: StudioCharacter;
   char2: StudioCharacter;

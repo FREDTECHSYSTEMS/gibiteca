@@ -5,7 +5,9 @@ import {
   CharacterType,
   DrawStroke,
   HorizontalPos,
+  PanelEffectType,
   PanelLayoutType,
+  PanelShotType,
   ScenePreset,
   StudioBubble,
   StudioCharacter,
@@ -490,10 +492,30 @@ function renderBubbleSvg(
       : `<polygon points="${cx - 10},${by + bh - 4} ${cx + 10},${by + bh - 4} ${tailTipX},${tailTipY}" fill="${bubble.style === 'shout' ? '#FEF08A' : '#FFFFFF'}" stroke="#18181B" stroke-width="3.5" stroke-linejoin="round"/>
          <line x1="${cx - 8}" y1="${by + bh - 4}" x2="${cx + 8}" y2="${by + bh - 4}" stroke="${bubble.style === 'shout' ? '#FEF08A' : '#FFFFFF'}" stroke-width="5"/>`;
 
-  const box =
+  const boxShadow =
     bubble.style === 'shout'
-      ? `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="10" fill="#FEF08A" stroke="#18181B" stroke-width="4" stroke-dasharray="14 4"/>`
-      : `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${bubble.style === 'thought' ? 28 : 20}" fill="#FFFFFF" stroke="#18181B" stroke-width="3.5"/>`;
+      ? ''
+      : `<rect x="${bx + 3}" y="${by + 3}" width="${bw}" height="${bh}" rx="${bubble.style === 'thought' ? 28 : 20}" fill="#18181B" fill-opacity="0.22"/>`;
+
+  let box = '';
+  if (bubble.style === 'shout') {
+    const spikes = 16;
+    const rx = bw / 2;
+    const ry = bh / 2;
+    const scx = bx + rx;
+    const scy = by + ry;
+    const pts: string[] = [];
+    for (let i = 0; i < spikes * 2; i++) {
+      const angle = (i * Math.PI) / spikes;
+      const mult = i % 2 === 0 ? 1.12 : 0.94;
+      const px = scx + Math.cos(angle) * rx * mult;
+      const py = scy + Math.sin(angle) * ry * mult;
+      pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+    }
+    box = `<polygon points="${pts.join(' ')}" fill="#FEF08A" stroke="#18181B" stroke-width="3.8" stroke-linejoin="round"/>`;
+  } else {
+    box = `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${bubble.style === 'thought' ? 28 : 20}" fill="#FFFFFF" stroke="#18181B" stroke-width="3.5"/>`;
+  }
 
   const textLines = lines
     .map(
@@ -502,7 +524,67 @@ function renderBubbleSvg(
     )
     .join('');
 
-  return `<g>${tail}${box}${textLines}</g>`;
+  return `<g>${boxShadow}${tail}${box}${textLines}</g>`;
+}
+
+function renderPanelEffectSvg(effect: PanelEffectType | undefined, w: number, h: number): string {
+  if (!effect || effect === 'none') return '';
+  const cx = Math.round(w / 2);
+  const cy = Math.round(h / 2);
+
+  switch (effect) {
+    case 'speedlines': {
+      const lines: string[] = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i * Math.PI * 2) / 24;
+        const r1 = Math.min(w, h) * 0.34;
+        const r2 = Math.max(w, h) * 0.85;
+        const x1 = (cx + Math.cos(a) * r1).toFixed(1);
+        const y1 = (cy + Math.sin(a) * r1).toFixed(1);
+        const x2 = (cx + Math.cos(a) * r2).toFixed(1);
+        const y2 = (cy + Math.sin(a) * r2).toFixed(1);
+        lines.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#18181B" stroke-opacity="0.28" stroke-width="${i % 2 === 0 ? 3 : 1.5}"/>`);
+      }
+      return `<g>${lines.join('')}</g>`;
+    }
+
+    case 'impact': {
+      const pts: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        const a = (i * Math.PI) / 10;
+        const r = i % 2 === 0 ? Math.min(w, h) * 0.48 : Math.min(w, h) * 0.24;
+        pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
+      }
+      return `<polygon points="${pts.join(' ')}" fill="#FEF08A" fill-opacity="0.45" stroke="#F59E0B" stroke-opacity="0.65" stroke-width="3"/>`;
+    }
+
+    case 'sparkle':
+      return `
+        <g fill="#FEF08A" stroke="#18181B" stroke-width="1.5">
+          <path d="M${Math.round(w * 0.16)},${Math.round(h * 0.28)} l5,11 l11,5 l-11,5 l-5,11 l-5,-11 l-11,-5 l11,-5 z"/>
+          <path d="M${Math.round(w * 0.82)},${Math.round(h * 0.22)} l4,9 l9,4 l-9,4 l-4,9 l-4,-9 l-9,-4 l9,-4 z"/>
+          <path d="M${Math.round(w * 0.72)},${Math.round(h * 0.64)} l3,7 l7,3 l-7,3 l-3,7 l-3,-7 l-7,-3 l7,-3 z"/>
+          <circle cx="${Math.round(w * 0.28)}" cy="${Math.round(h * 0.56)}" r="4"/>
+          <circle cx="${Math.round(w * 0.62)}" cy="${Math.round(h * 0.34)}" r="3.5"/>
+        </g>
+      `;
+
+    case 'rain': {
+      const drops: string[] = [];
+      for (let i = 0; i < 14; i++) {
+        const rx = Math.round(((i + 0.5) / 14) * w);
+        const ry = (i * 47) % Math.max(40, h - 40);
+        drops.push(`<line x1="${rx}" y1="${ry}" x2="${rx - 14}" y2="${ry + 34}" stroke="#E0F2FE" stroke-opacity="0.7" stroke-width="2.5" stroke-linecap="round"/>`);
+      }
+      return `<rect width="${w}" height="${h}" fill="#0F172A" fill-opacity="0.18"/><g>${drops.join('')}</g>`;
+    }
+
+    case 'night':
+      return `<rect width="${w}" height="${h}" fill="#0F172A" fill-opacity="0.34"/>`;
+
+    default:
+      return '';
+  }
 }
 
 function renderStrokesSvg(strokes: DrawStroke[], w: number, h: number): string {
@@ -549,6 +631,17 @@ export function renderStudioCoverSvg(project: StudioProject): string {
         )
       : '';
 
+  const coverRays = !project.cover.customImageUrl
+    ? Array.from({ length: 12 }, (_, i) => {
+        const a1 = (i * Math.PI * 2) / 12;
+        const a2 = a1 + Math.PI / 24;
+        const cx = 300;
+        const cy = 560;
+        const r = 560;
+        return `<polygon points="${cx},${cy} ${(cx + Math.cos(a1) * r).toFixed(1)},${(cy + Math.sin(a1) * r).toFixed(1)} ${(cx + Math.cos(a2) * r).toFixed(1)},${(cy + Math.sin(a2) * r).toFixed(1)}" fill="#FFFFFF" fill-opacity="0.14"/>`;
+      }).join('')
+    : '';
+
   const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
   <defs>
@@ -558,6 +651,7 @@ export function renderStudioCoverSvg(project: StudioProject): string {
   </defs>
   <rect width="600" height="900" fill="#18181B"/>
   ${sceneBg}
+  ${coverRays}
   ${heroChar}
   <rect width="600" height="900" fill="url(#studio-halftone)"/>
 
@@ -624,8 +718,14 @@ export function renderStudioPageSvg(
         ? `<image href="${escapeXml(panel.customImageUrl)}" x="0" y="0" width="${rect.w}" height="${rect.h}" preserveAspectRatio="xMidYMid slice"/>`
         : renderSceneSvg(panel.scene, rect.w, rect.h, panel.customBgColor);
 
-      const charScale = Math.min(1.45, Math.max(0.85, rect.h / 280));
-      const charY = Math.round(rect.h * 0.68);
+      const baseScale = Math.min(1.45, Math.max(0.85, rect.h / 280));
+      const shot: PanelShotType = panel.shot ?? 'medium';
+      const shotScaleMult =
+        shot === 'closeup' ? 1.42 : shot === 'dramatic' ? 1.24 : shot === 'wide' ? 0.82 : 1;
+      const charScale = Number((baseScale * shotScaleMult).toFixed(2));
+      const charY = Math.round(
+        rect.h * (shot === 'closeup' ? 0.82 : shot === 'wide' ? 0.72 : 0.68)
+      );
       const c1x = posToX(panel.char1.position, rect.w, 0.27);
       const c2x = posToX(panel.char2.position, rect.w, 0.27);
 
@@ -683,6 +783,7 @@ export function renderStudioPageSvg(
         <g>
           <g clip-path="url(#${clipId})" transform="translate(${rect.x}, ${rect.y})">
             ${bgSvg}
+            ${renderPanelEffectSvg(panel.effect, rect.w, rect.h)}
             ${renderPropSvg(panel.prop, propX, propY)}
             ${renderCharacterSvg(panel.char1, c1x, charY, charScale)}
             ${renderCharacterSvg(panel.char2, c2x, charY, charScale)}
