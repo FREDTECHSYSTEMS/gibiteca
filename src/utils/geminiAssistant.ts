@@ -165,15 +165,14 @@ function sanitizePages(rawPages: unknown, existingPages: StudioPage[]): StudioPa
   });
 }
 
-export async function askGeminiComicAssistant(
-  apiKey: string,
+export function buildComicPrompts(
   userMessage: string,
   history: AssistantMessage[],
   currentProject: StudioProject,
   activePageIdx: number,
   selectedPanelIdx: number,
-  options: GeminiStoryOptions = { style: 'livre', targetPages: 3, qualityMode: 'high' }
-): Promise<AssistantResponse> {
+  options: GeminiStoryOptions
+): { systemInstruction: string; prompt: string } {
   const compactProject = {
     series: currentProject.series,
     subtitle: currentProject.subtitle,
@@ -277,51 +276,14 @@ ${recentHistory}
 PEDIDO DO USUÁRIO:
 ${userMessage}`;
 
-  const payload = JSON.stringify({
-    system_instruction: { parts: [{ text: systemInstruction }] },
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.9,
-      responseMimeType: 'application/json',
-    },
-  });
+  return { systemInstruction, prompt };
+}
 
-  const modelQueue = options.qualityMode === 'fast' ? GEMINI_MODELS_FAST : GEMINI_MODELS_QUALITY;
-  let data: Record<string, unknown> | null = null;
-  let usedModel = modelQueue[0];
-  let lastError = '';
-
-  for (const model of modelQueue) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload,
-    });
-
-    if (res.ok) {
-      data = (await res.json()) as Record<string, unknown>;
-      usedModel = model;
-      break;
-    }
-
-    const errBody = await res.text().catch(() => '');
-    lastError = `Erro Gemini [${model}] (${res.status}): ${errBody.slice(0, 140)}`;
-    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
-      throw new Error(lastError);
-    }
-  }
-
-  if (!data) {
-    throw new Error(lastError || 'Nenhum modelo Gemini disponível.');
-  }
-
-  const candidates = data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
-  const rawText: string = candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  if (!rawText) {
-    throw new Error('Resposta vazia da API Gemini.');
-  }
-
+export function parseAndApplyComicResponse(
+  rawText: string,
+  currentProject: StudioProject,
+  modelBadge: string
+): AssistantResponse {
   const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(cleaned) as Record<string, unknown>;
 
@@ -379,7 +341,6 @@ ${userMessage}`;
     ? parsed.suggestions.filter((s): s is string => typeof s === 'string').slice(0, 4)
     : ['Polir diálogos e deixar mais engraçado', 'Criar continuação (Edição #02)', 'Publicar e ler'];
 
-  const modelBadge = usedModel.includes('3-flash') ? 'Gemini 3 Flash' : 'Gemini 3.5 Flash Lite';
   const replyBase = typeof parsed.reply === 'string' ? parsed.reply : 'Atualizei seu gibi!';
 
   return {
@@ -389,4 +350,71 @@ ${userMessage}`;
     suggestions,
     shouldOpenReader: Boolean(parsed.shouldOpenReader),
   };
+}
+
+export async function askGeminiComicAssistant(
+  apiKey: string,
+  userMessage: string,
+  history: AssistantMessage[],
+  currentProject: StudioProject,
+  activePageIdx: number,
+  selectedPanelIdx: number,
+  options: GeminiStoryOptions = { style: 'livre', targetPages: 3, qualityMode: 'high' }
+): Promise<AssistantResponse> {
+  const { systemInstruction, prompt } = buildComicPrompts(
+    userMessage,
+    history,
+    currentProject,
+    activePageIdx,
+    selectedPanelIdx,
+    options
+  );
+
+  const payload = JSON.stringify({
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.9,
+      responseMimeType: 'application/json',
+    },
+  });
+
+  const modelQueue = options.qualityMode === 'fast' ? GEMINI_MODELS_FAST : GEMINI_MODELS_QUALITY;
+  let data: Record<string, unknown> | null = null;
+  let usedModel = modelQueue[0];
+  let lastError = '';
+
+  for (const model of modelQueue) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+
+    if (res.ok) {
+      data = (await res.json()) as Record<string, unknown>;
+      usedModel = model;
+      break;
+    }
+
+    const errBody = await res.text().catch(() => '');
+    lastError = `Erro Gemini [${model}] (${res.status}): ${errBody.slice(0, 140)}`;
+    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
+      throw new Error(lastError);
+    }
+  }
+
+  if (!data) {
+    throw new Error(lastError || 'Nenhum modelo Gemini disponível.');
+  }
+
+  const candidates = data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
+  const rawText: string = candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+  if (!rawText) {
+    throw new Error('Resposta vazia da API Gemini.');
+  }
+
+  const modelBadge = usedModel.includes('3-flash') ? 'Gemini 3 Flash' : 'Gemini 3.5 Flash Lite';
+  return parseAndApplyComicResponse(rawText, currentProject, modelBadge);
 }
