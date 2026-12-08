@@ -1,0 +1,693 @@
+import JSZip from 'jszip';
+import {
+  BubbleStyle,
+  CharacterMood,
+  CharacterType,
+  DrawStroke,
+  HorizontalPos,
+  PanelLayoutType,
+  ScenePreset,
+  StudioBubble,
+  StudioCharacter,
+  StudioPage,
+  StudioPanel,
+  StudioProject,
+} from '../types';
+
+export interface PanelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const PAGE_W = 800;
+export const PAGE_H = 1120;
+
+export function getLayoutRects(layout: PanelLayoutType): PanelRect[] {
+  const m = 34; // outer margin
+  const top = 58;
+  const g = 18; // gutter
+  const fullW = PAGE_W - m * 2; // 732
+  const halfW = (fullW - g) / 2; // 357
+  const usableH = PAGE_H - top - 64; // 998
+
+  switch (layout) {
+    case 'splash-1':
+      return [{ x: m, y: top, w: fullW, h: usableH }];
+
+    case 'rows-2': {
+      const rowH = (usableH - g) / 2;
+      return [
+        { x: m, y: top, w: fullW, h: rowH },
+        { x: m, y: top + rowH + g, w: fullW, h: rowH },
+      ];
+    }
+
+    case 'classic-3': {
+      const topH = Math.round(usableH * 0.44);
+      const botH = usableH - topH - g;
+      return [
+        { x: m, y: top, w: fullW, h: topH },
+        { x: m, y: top + topH + g, w: halfW, h: botH },
+        { x: m + halfW + g, y: top + topH + g, w: halfW, h: botH },
+      ];
+    }
+
+    case 'strips-3': {
+      const rowH = (usableH - g * 2) / 3;
+      return [
+        { x: m, y: top, w: fullW, h: rowH },
+        { x: m, y: top + rowH + g, w: fullW, h: rowH },
+        { x: m, y: top + (rowH + g) * 2, w: fullW, h: rowH },
+      ];
+    }
+
+    case 'grid-4': {
+      const rowH = (usableH - g) / 2;
+      return [
+        { x: m, y: top, w: halfW, h: rowH },
+        { x: m + halfW + g, y: top, w: halfW, h: rowH },
+        { x: m, y: top + rowH + g, w: halfW, h: rowH },
+        { x: m + halfW + g, y: top + rowH + g, w: halfW, h: rowH },
+      ];
+    }
+
+    case 'story-4':
+    default: {
+      const h1 = 300;
+      const h2 = 340;
+      const h3 = usableH - h1 - h2 - g * 2;
+      return [
+        { x: m, y: top, w: fullW, h: h1 },
+        { x: m, y: top + h1 + g, w: halfW, h: h2 },
+        { x: m + halfW + g, y: top + h1 + g, w: halfW, h: h2 },
+        { x: m, y: top + h1 + h2 + g * 2, w: fullW, h: h3 },
+      ];
+    }
+  }
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function svgToDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
+}
+
+function wrapText(text: string, maxChars: number): string[] {
+  const paragraphs = text.split('\n');
+  const lines: string[] = [];
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      if ((current + ' ' + words[i]).length <= maxChars) {
+        current += ' ' + words[i];
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+  }
+  return lines.slice(0, 5);
+}
+
+function renderSceneSvg(scene: ScenePreset, w: number, h: number, customBg: string): string {
+  switch (scene) {
+    case 'park':
+      return `
+        <rect width="${w}" height="${h}" fill="#7DD3FC"/>
+        <circle cx="${Math.round(w * 0.84)}" cy="${Math.round(h * 0.2)}" r="${Math.round(Math.min(w, h) * 0.11)}" fill="#FDE047" stroke="#18181B" stroke-width="4"/>
+        <g fill="#FFFFFF" stroke="#18181B" stroke-width="3">
+          <ellipse cx="${Math.round(w * 0.22)}" cy="${Math.round(h * 0.2)}" rx="46" ry="18"/>
+          <ellipse cx="${Math.round(w * 0.56)}" cy="${Math.round(h * 0.26)}" rx="36" ry="14"/>
+        </g>
+        <path d="M0,${Math.round(h * 0.66)} Q${Math.round(w * 0.35)},${Math.round(h * 0.54)} ${Math.round(w * 0.7)},${Math.round(h * 0.66)} T${w},${Math.round(h * 0.62)} L${w},${h} L0,${h} Z" fill="#4ADE80" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'city':
+      return `
+        <rect width="${w}" height="${h}" fill="#93C5FD"/>
+        <g fill="#64748B" stroke="#18181B" stroke-width="3.5">
+          <rect x="${Math.round(w * 0.04)}" y="${Math.round(h * 0.34)}" width="${Math.round(w * 0.16)}" height="${h}"/>
+          <rect x="${Math.round(w * 0.22)}" y="${Math.round(h * 0.22)}" width="${Math.round(w * 0.18)}" height="${h}"/>
+          <rect x="${Math.round(w * 0.58)}" y="${Math.round(h * 0.26)}" width="${Math.round(w * 0.17)}" height="${h}"/>
+          <rect x="${Math.round(w * 0.77)}" y="${Math.round(h * 0.38)}" width="${Math.round(w * 0.2)}" height="${h}"/>
+        </g>
+        <g fill="#FEF08A">
+          <rect x="${Math.round(w * 0.25)}" y="${Math.round(h * 0.3)}" width="14" height="18"/>
+          <rect x="${Math.round(w * 0.31)}" y="${Math.round(h * 0.3)}" width="14" height="18"/>
+          <rect x="${Math.round(w * 0.62)}" y="${Math.round(h * 0.34)}" width="14" height="18"/>
+        </g>
+        <rect x="0" y="${Math.round(h * 0.76)}" width="${w}" height="${Math.round(h * 0.24)}" fill="#CBD5E1" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'space':
+      return `
+        <rect width="${w}" height="${h}" fill="#0F172A"/>
+        <g fill="#FEF08A">
+          <circle cx="${Math.round(w * 0.12)}" cy="${Math.round(h * 0.18)}" r="3"/>
+          <circle cx="${Math.round(w * 0.28)}" cy="${Math.round(h * 0.12)}" r="4"/>
+          <circle cx="${Math.round(w * 0.45)}" cy="${Math.round(h * 0.28)}" r="2.5"/>
+          <circle cx="${Math.round(w * 0.72)}" cy="${Math.round(h * 0.15)}" r="3.5"/>
+          <circle cx="${Math.round(w * 0.9)}" cy="${Math.round(h * 0.42)}" r="3"/>
+          <circle cx="${Math.round(w * 0.18)}" cy="${Math.round(h * 0.78)}" r="3"/>
+        </g>
+        <g transform="translate(${Math.round(w * 0.78)},${Math.round(h * 0.34)})">
+          <ellipse cx="0" cy="0" rx="88" ry="20" transform="rotate(-18)" fill="none" stroke="#FACC15" stroke-width="8"/>
+          <circle cx="0" cy="0" r="46" fill="#EA580C" stroke="#18181B" stroke-width="4"/>
+        </g>
+        <circle cx="${Math.round(w * 0.16)}" cy="${Math.round(h * 0.56)}" r="24" fill="#38BDF8" stroke="#18181B" stroke-width="3"/>
+      `;
+
+    case 'school':
+      return `
+        <rect width="${w}" height="${h}" fill="#FEF3C7"/>
+        <rect x="${Math.round(w * 0.14)}" y="${Math.round(h * 0.14)}" width="${Math.round(w * 0.72)}" height="${Math.round(h * 0.46)}" rx="6" fill="#14532D" stroke="#78350F" stroke-width="8"/>
+        <line x1="${Math.round(w * 0.22)}" y1="${Math.round(h * 0.32)}" x2="${Math.round(w * 0.54)}" y2="${Math.round(h * 0.32)}" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="4" stroke-linecap="round"/>
+        <line x1="${Math.round(w * 0.22)}" y1="${Math.round(h * 0.44)}" x2="${Math.round(w * 0.44)}" y2="${Math.round(h * 0.44)}" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="4" stroke-linecap="round"/>
+        <rect x="0" y="${Math.round(h * 0.74)}" width="${w}" height="${Math.round(h * 0.26)}" fill="#D97706" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'forest':
+      return `
+        <rect width="${w}" height="${h}" fill="#A7F3D0"/>
+        <g stroke="#18181B" stroke-width="4">
+          <rect x="${Math.round(w * 0.1)}" y="${Math.round(h * 0.42)}" width="24" height="${Math.round(h * 0.4)}" fill="#78350F"/>
+          <circle cx="${Math.round(w * 0.1) + 12}" cy="${Math.round(h * 0.35)}" r="54" fill="#15803D"/>
+          <rect x="${Math.round(w * 0.82)}" y="${Math.round(h * 0.38)}" width="28" height="${Math.round(h * 0.45)}" fill="#78350F"/>
+          <circle cx="${Math.round(w * 0.82) + 14}" cy="${Math.round(h * 0.3)}" r="62" fill="#166534"/>
+        </g>
+        <rect x="0" y="${Math.round(h * 0.74)}" width="${w}" height="${Math.round(h * 0.26)}" fill="#22C55E" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'neon':
+      return `
+        <rect width="${w}" height="${h}" fill="#09090B"/>
+        <circle cx="${Math.round(w * 0.5)}" cy="${Math.round(h * 0.42)}" r="${Math.round(Math.min(w, h) * 0.26)}" fill="#F43F5E" opacity="0.8"/>
+        <rect x="${Math.round(w * 0.05)}" y="${Math.round(h * 0.34)}" width="${Math.round(w * 0.18)}" height="${h}" fill="#18181B" stroke="#38BDF8" stroke-width="2.5"/>
+        <rect x="${Math.round(w * 0.76)}" y="${Math.round(h * 0.28)}" width="${Math.round(w * 0.2)}" height="${h}" fill="#18181B" stroke="#EC4899" stroke-width="2.5"/>
+        <g stroke="#38BDF8" stroke-width="2" opacity="0.45">
+          <line x1="${Math.round(w * 0.2)}" y1="20" x2="${Math.round(w * 0.12)}" y2="120"/>
+          <line x1="${Math.round(w * 0.6)}" y1="30" x2="${Math.round(w * 0.52)}" y2="130"/>
+          <line x1="${Math.round(w * 0.88)}" y1="40" x2="${Math.round(w * 0.8)}" y2="140"/>
+        </g>
+      `;
+
+    case 'beach':
+      return `
+        <rect width="${w}" height="${h}" fill="#38BDF8"/>
+        <circle cx="${Math.round(w * 0.82)}" cy="${Math.round(h * 0.2)}" r="38" fill="#FDE047" stroke="#18181B" stroke-width="4"/>
+        <rect x="0" y="${Math.round(h * 0.56)}" width="${w}" height="${Math.round(h * 0.2)}" fill="#0284C7" stroke="#18181B" stroke-width="3"/>
+        <path d="M0,${Math.round(h * 0.72)} Q${Math.round(w * 0.5)},${Math.round(h * 0.65)} ${w},${Math.round(h * 0.74)} L${w},${h} L0,${h} Z" fill="#FDE68A" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'action': {
+      const cx = Math.round(w / 2);
+      const cy = Math.round(h / 2);
+      return `
+        <rect width="${w}" height="${h}" fill="#FEF08A"/>
+        <g fill="#FACC15">
+          <polygon points="${cx},${cy} 0,0 ${Math.round(w * 0.28)},0"/>
+          <polygon points="${cx},${cy} ${Math.round(w * 0.55)},0 ${Math.round(w * 0.82)},0"/>
+          <polygon points="${cx},${cy} ${w},${Math.round(h * 0.16)} ${w},${Math.round(h * 0.48)}"/>
+          <polygon points="${cx},${cy} ${w},${Math.round(h * 0.72)} ${Math.round(w * 0.72)},${h}"/>
+          <polygon points="${cx},${cy} ${Math.round(w * 0.42)},${h} ${Math.round(w * 0.14)},${h}"/>
+          <polygon points="${cx},${cy} 0,${Math.round(h * 0.76)} 0,${Math.round(h * 0.44)}"/>
+        </g>
+      `;
+    }
+
+    case 'room':
+      return `
+        <rect width="${w}" height="${h}" fill="#EDE9FE"/>
+        <rect x="${Math.round(w * 0.64)}" y="${Math.round(h * 0.14)}" width="${Math.round(w * 0.24)}" height="${Math.round(h * 0.34)}" fill="#BAE6FD" stroke="#18181B" stroke-width="4"/>
+        <line x1="${Math.round(w * 0.76)}" y1="${Math.round(h * 0.14)}" x2="${Math.round(w * 0.76)}" y2="${Math.round(h * 0.48)}" stroke="#18181B" stroke-width="3"/>
+        <line x1="${Math.round(w * 0.64)}" y1="${Math.round(h * 0.31)}" x2="${Math.round(w * 0.88)}" y2="${Math.round(h * 0.31)}" stroke="#18181B" stroke-width="3"/>
+        <rect x="0" y="${Math.round(h * 0.74)}" width="${w}" height="${Math.round(h * 0.26)}" fill="#C4B5FD" stroke="#18181B" stroke-width="4"/>
+      `;
+
+    case 'blank':
+    default:
+      return `<rect width="${w}" height="${h}" fill="${escapeXml(customBg || '#FFFFFF')}"/>`;
+  }
+}
+
+function renderFaceExpression(mood: CharacterMood, isDark = false): string {
+  const stroke = isDark ? '#FFFFFF' : '#18181B';
+  switch (mood) {
+    case 'surprised':
+      return `
+        <circle cx="-11" cy="-2" r="5" fill="${stroke}"/>
+        <circle cx="11" cy="-2" r="5" fill="${stroke}"/>
+        <ellipse cx="0" cy="14" rx="8" ry="10" fill="#EF4444" stroke="${stroke}" stroke-width="3"/>
+      `;
+    case 'angry':
+      return `
+        <line x1="-18" y1="-10" x2="-5" y2="-4" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        <line x1="18" y1="-10" x2="5" y2="-4" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="-10" cy="0" r="4" fill="${stroke}"/>
+        <circle cx="10" cy="0" r="4" fill="${stroke}"/>
+        <path d="M-11,17 Q0,9 11,17" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+      `;
+    case 'thinking':
+      return `
+        <circle cx="-10" cy="-2" r="4" fill="${stroke}"/>
+        <circle cx="10" cy="-2" r="4" fill="${stroke}"/>
+        <line x1="-9" y1="14" x2="9" y2="12" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+      `;
+    case 'laugh':
+      return `
+        <path d="M-16,-2 Q-10,-9 -4,-2" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M4,-2 Q10,-9 16,-2" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M-14,9 Q0,26 14,9 Z" fill="#EF4444" stroke="${stroke}" stroke-width="3"/>
+      `;
+    case 'happy':
+    default:
+      return `
+        <circle cx="-10" cy="-1" r="4.2" fill="${stroke}"/>
+        <circle cx="10" cy="-1" r="4.2" fill="${stroke}"/>
+        <path d="M-12,11 Q0,22 12,11" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linecap="round"/>
+      `;
+  }
+}
+
+function renderCharacterSvg(char: StudioCharacter, cx: number, cy: number, scale: number): string {
+  if (char.type === 'none') return '';
+  const c = escapeXml(char.color || '#EF4444');
+  const face = renderFaceExpression(char.mood);
+
+  switch (char.type) {
+    case 'boy':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <rect x="-26" y="30" width="52" height="74" rx="14" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <circle cx="0" cy="0" r="34" fill="#FDBA74" stroke="#18181B" stroke-width="4"/>
+          <path d="M-34,-6 Q-26,-42 4,-38 Q34,-36 35,-6 Q16,-22 -2,-20 Q-20,-20 -34,-6 Z" fill="#18181B"/>
+          ${face}
+        </g>`;
+
+    case 'girl':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <circle cx="-34" cy="-8" r="14" fill="#78350F" stroke="#18181B" stroke-width="3.5"/>
+          <circle cx="34" cy="-8" r="14" fill="#78350F" stroke="#18181B" stroke-width="3.5"/>
+          <path d="M-28,32 L28,32 L38,104 L-38,104 Z" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <circle cx="0" cy="0" r="34" fill="#FED7AA" stroke="#18181B" stroke-width="4"/>
+          <path d="M-34,-4 Q-20,-42 0,-38 Q22,-42 34,-4 Q14,-22 0,-18 Q-14,-22 -34,-4 Z" fill="#78350F"/>
+          ${face}
+        </g>`;
+
+    case 'hero':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <path d="M-32,32 L32,32 L48,108 L-48,108 Z" fill="#FACC15" stroke="#18181B" stroke-width="4"/>
+          <rect x="-26" y="30" width="52" height="74" rx="12" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <polygon points="0,46 6,62 20,62 9,70 13,84 0,75 -13,84 -9,70 -20,62 -6,62" fill="#FACC15" stroke="#18181B" stroke-width="2"/>
+          <circle cx="0" cy="0" r="34" fill="#FDBA74" stroke="#18181B" stroke-width="4"/>
+          <path d="M-34,-8 Q-18,-42 18,-36 Q36,-32 34,-8 Z" fill="#18181B"/>
+          <rect x="-28" y="-11" width="56" height="16" rx="8" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          ${renderFaceExpression(char.mood, true)}
+        </g>`;
+
+    case 'robot':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <line x1="0" y1="-48" x2="0" y2="-30" stroke="#18181B" stroke-width="4"/>
+          <circle cx="0" cy="-52" r="8" fill="#FACC15" stroke="#18181B" stroke-width="3"/>
+          <rect x="-28" y="30" width="56" height="72" rx="10" fill="#CBD5E1" stroke="#18181B" stroke-width="4"/>
+          <circle cx="0" cy="60" r="11" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          <rect x="-34" y="-30" width="68" height="56" rx="12" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <rect x="-24" y="-18" width="48" height="32" rx="7" fill="#0F172A"/>
+          ${renderFaceExpression(char.mood, true)}
+        </g>`;
+
+    case 'detective':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <path d="M-34,30 L34,30 L44,106 L-44,106 Z" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <circle cx="0" cy="0" r="32" fill="#FED7AA" stroke="#18181B" stroke-width="4"/>
+          <ellipse cx="0" cy="-22" rx="46" ry="10" fill="#18181B"/>
+          <path d="M-26,-22 L-18,-50 Q0,-42 18,-50 L26,-22 Z" fill="#18181B"/>
+          <rect x="-24" y="-29" width="48" height="6" fill="#FACC15"/>
+          ${face}
+        </g>`;
+
+    case 'ninja':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <path d="M22,26 Q66,6 88,30 Q62,44 26,38 Z" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          <path d="M-30,30 L30,30 L42,106 L-42,106 Z" fill="#18181B"/>
+          <circle cx="0" cy="0" r="32" fill="#18181B" stroke="#18181B" stroke-width="4"/>
+          <rect x="-26" y="-12" width="52" height="20" rx="8" fill="#FFF7ED"/>
+          <rect x="-32" y="-24" width="64" height="10" fill="${c}" stroke="#18181B" stroke-width="2.5"/>
+          <circle cx="-10" cy="-2" r="4" fill="#18181B"/>
+          <circle cx="10" cy="-2" r="4" fill="#18181B"/>
+        </g>`;
+
+    case 'astronaut':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <rect x="-30" y="30" width="60" height="74" rx="16" fill="#F8FAFC" stroke="#18181B" stroke-width="4"/>
+          <rect x="-14" y="48" width="28" height="22" rx="5" fill="${c}" stroke="#18181B" stroke-width="3"/>
+          <circle cx="0" cy="0" r="38" fill="#F8FAFC" stroke="#18181B" stroke-width="4"/>
+          <ellipse cx="0" cy="2" rx="28" ry="24" fill="#38BDF8" stroke="#18181B" stroke-width="3.5"/>
+          ${face}
+        </g>`;
+
+    case 'cat':
+      return `
+        <g transform="translate(${cx},${cy}) scale(${scale})">
+          <ellipse cx="0" cy="64" rx="28" ry="38" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          <polygon points="-28,-16 -34,-46 -6,-28" fill="${c}" stroke="#18181B" stroke-width="4" stroke-linejoin="round"/>
+          <polygon points="28,-16 34,-46 6,-28" fill="${c}" stroke="#18181B" stroke-width="4" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="32" fill="${c}" stroke="#18181B" stroke-width="4"/>
+          ${face}
+          <line x1="-38" y1="6" x2="-18" y2="8" stroke="#18181B" stroke-width="2.5"/>
+          <line x1="18" y1="8" x2="38" y2="6" stroke="#18181B" stroke-width="2.5"/>
+        </g>`;
+  }
+}
+
+function posToX(pos: HorizontalPos, w: number, pad = 0.24): number {
+  if (pos === 'left') return Math.round(w * pad);
+  if (pos === 'right') return Math.round(w * (1 - pad));
+  return Math.round(w * 0.5);
+}
+
+function renderBubbleSvg(
+  bubble: StudioBubble,
+  rect: PanelRect,
+  offsetY: number,
+  targetX?: number
+): string {
+  const text = bubble.text.trim();
+  if (!text) return '';
+
+  const maxChars = rect.w < 400 ? 22 : 30;
+  const lines = wrapText(text, maxChars);
+  const longest = Math.max(...lines.map((l) => l.length));
+  const bw = Math.min(rect.w - 28, Math.max(132, longest * 9.6 + 34));
+  const lineH = 21;
+  const bh = Math.max(48, lines.length * lineH + 24);
+
+  let bx = rect.x + 14;
+  if (bubble.position === 'center') {
+    bx = rect.x + Math.round((rect.w - bw) / 2);
+  } else if (bubble.position === 'right') {
+    bx = rect.x + rect.w - bw - 14;
+  }
+  const by = rect.y + offsetY;
+  const cx = bx + bw / 2;
+
+  const tailTipX = targetX !== undefined ? rect.x + targetX : cx;
+  const tailTipY = Math.min(rect.y + rect.h - 24, by + bh + 26);
+
+  const tail =
+    bubble.style === 'thought'
+      ? `<circle cx="${cx}" cy="${by + bh + 9}" r="6" fill="#FFFFFF" stroke="#18181B" stroke-width="2.5"/>
+         <circle cx="${Math.round((cx + tailTipX) / 2)}" cy="${by + bh + 21}" r="4" fill="#FFFFFF" stroke="#18181B" stroke-width="2.5"/>`
+      : `<polygon points="${cx - 10},${by + bh - 4} ${cx + 10},${by + bh - 4} ${tailTipX},${tailTipY}" fill="${bubble.style === 'shout' ? '#FEF08A' : '#FFFFFF'}" stroke="#18181B" stroke-width="3.5" stroke-linejoin="round"/>
+         <line x1="${cx - 8}" y1="${by + bh - 4}" x2="${cx + 8}" y2="${by + bh - 4}" stroke="${bubble.style === 'shout' ? '#FEF08A' : '#FFFFFF'}" stroke-width="5"/>`;
+
+  const box =
+    bubble.style === 'shout'
+      ? `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="10" fill="#FEF08A" stroke="#18181B" stroke-width="4" stroke-dasharray="14 4"/>`
+      : `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${bubble.style === 'thought' ? 28 : 20}" fill="#FFFFFF" stroke="#18181B" stroke-width="3.5"/>`;
+
+  const textLines = lines
+    .map(
+      (line, i) =>
+        `<text x="${cx}" y="${by + 27 + i * lineH}" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="700" font-size="15.5" fill="#18181B">${escapeXml(line)}</text>`
+    )
+    .join('');
+
+  return `<g>${tail}${box}${textLines}</g>`;
+}
+
+function renderStrokesSvg(strokes: DrawStroke[], w: number, h: number): string {
+  if (!strokes || strokes.length === 0) return '';
+  return strokes
+    .filter((s) => s.points.length > 0)
+    .map((stroke) => {
+      if (stroke.points.length === 1) {
+        const pt = stroke.points[0];
+        return `<circle cx="${(pt.x * w).toFixed(1)}" cy="${(pt.y * h).toFixed(1)}" r="${(stroke.size / 2).toFixed(1)}" fill="${escapeXml(stroke.color)}"/>`;
+      }
+      const d = stroke.points
+        .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${(pt.x * w).toFixed(1)},${(pt.y * h).toFixed(1)}`)
+        .join(' ');
+      return `<path d="${d}" fill="none" stroke="${escapeXml(stroke.color)}" stroke-width="${stroke.size}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    })
+    .join('');
+}
+
+export function renderStudioCoverSvg(project: StudioProject): string {
+  const series = (project.series || 'MEU GIBI').toUpperCase();
+  const subtitle = (project.subtitle || 'NOVA AVENTURA').toUpperCase();
+  const publisher = (project.publisher || 'ESTÚDIO HQ').slice(0, 11).toUpperCase();
+  const issue = project.issueNumber || '01';
+  const price = project.cover.priceTag || 'R$ 9,90';
+  const titleSize = series.length > 15 ? 54 : 68;
+
+  const sceneBg = project.cover.customImageUrl
+    ? `<image href="${escapeXml(project.cover.customImageUrl)}" x="0" y="230" width="600" height="670" preserveAspectRatio="xMidYMid slice"/>`
+    : `<g transform="translate(0,230)">${renderSceneSvg(project.cover.scene, 600, 670, '#7DD3FC')}</g>`;
+
+  const heroChar =
+    project.cover.character !== 'none' && !project.cover.customImageUrl
+      ? renderCharacterSvg(
+          {
+            type: project.cover.character,
+            mood: 'happy',
+            color: project.cover.characterColor,
+            position: 'center',
+          },
+          300,
+          595,
+          2.25
+        )
+      : '';
+
+  const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <pattern id="studio-halftone" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.7" fill="#000000" fill-opacity="0.1"/>
+    </pattern>
+  </defs>
+  <rect width="600" height="900" fill="#18181B"/>
+  ${sceneBg}
+  ${heroChar}
+  <rect width="600" height="900" fill="url(#studio-halftone)"/>
+
+  <!-- Masthead -->
+  <rect x="0" y="0" width="600" height="236" fill="${escapeXml(project.cover.primaryColor)}"/>
+  <rect x="0" y="226" width="600" height="12" fill="#18181B"/>
+
+  <!-- Corner issue box -->
+  <rect x="22" y="20" width="98" height="114" rx="6" fill="#FFFBEB" stroke="#18181B" stroke-width="5"/>
+  <rect x="22" y="20" width="98" height="32" rx="4" fill="${escapeXml(project.cover.secondaryColor)}" stroke="#18181B" stroke-width="4"/>
+  <text x="71" y="42" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="13" fill="#18181B">${escapeXml(publisher)}</text>
+  <text x="71" y="88" text-anchor="middle" font-family="Bangers, Impact, sans-serif" font-size="38" fill="#18181B">#${escapeXml(issue)}</text>
+  <text x="71" y="120" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="700" font-size="13" fill="#3F3F46">${escapeXml(price)}</text>
+
+  <!-- Title -->
+  <text x="364" y="124" text-anchor="middle" font-family="Bangers, Impact, Arial Black, sans-serif" font-size="${titleSize}" letter-spacing="2" fill="#18181B" dx="5" dy="5">${escapeXml(series)}</text>
+  <text x="364" y="124" text-anchor="middle" font-family="Bangers, Impact, Arial Black, sans-serif" font-size="${titleSize}" letter-spacing="2" fill="#FFFFFF" stroke="#18181B" stroke-width="4" paint-order="stroke">${escapeXml(series)}</text>
+
+  <!-- Subtitle Ribbon -->
+  <rect x="138" y="154" width="438" height="48" rx="8" fill="${escapeXml(project.cover.secondaryColor)}" stroke="#18181B" stroke-width="4.5"/>
+  <text x="357" y="185" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="19" fill="#18181B">${escapeXml(subtitle.slice(0, 34))}</text>
+
+  <!-- Author pill -->
+  <rect x="330" y="828" width="244" height="42" rx="8" fill="#FFFBEB" stroke="#18181B" stroke-width="4"/>
+  <text x="452" y="855" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="15" fill="#18181B">POR: ${escapeXml((project.author || 'VOCÊ').toUpperCase().slice(0, 20))}</text>
+
+  <!-- Barcode -->
+  <g transform="translate(26,775)">
+    <rect x="0" y="0" width="124" height="96" rx="4" fill="#FFFFFF" stroke="#18181B" stroke-width="4"/>
+    <text x="62" y="20" text-anchor="middle" font-family="Space Grotesk, monospace" font-weight="800" font-size="11" fill="#18181B">CRIADO NO ESTÚDIO</text>
+    <g fill="#18181B" transform="translate(14,28)">
+      <rect x="0" y="0" width="4" height="44"/><rect x="7" y="0" width="2" height="44"/>
+      <rect x="12" y="0" width="6" height="44"/><rect x="22" y="0" width="2" height="44"/>
+      <rect x="28" y="0" width="5" height="44"/><rect x="37" y="0" width="3" height="44"/>
+      <rect x="44" y="0" width="7" height="44"/><rect x="55" y="0" width="2" height="44"/>
+      <rect x="61" y="0" width="4" height="44"/><rect x="69" y="0" width="6" height="44"/>
+      <rect x="79" y="0" width="3" height="44"/><rect x="86" y="0" width="5" height="44"/>
+    </g>
+    <text x="62" y="88" text-anchor="middle" font-family="monospace" font-size="10" fill="#18181B">GIBITECA-#${escapeXml(issue)}</text>
+  </g>
+
+  <rect x="0" y="0" width="14" height="900" fill="#000000" fill-opacity="0.14"/>
+  <rect x="3" y="3" width="594" height="894" fill="none" stroke="#18181B" stroke-width="6"/>
+</svg>`;
+
+  return svgToDataUrl(svg);
+}
+
+export function renderStudioPageSvg(
+  page: StudioPage,
+  pageNumber: number,
+  headerTitle: string,
+  selectedPanelIdx?: number
+): string {
+  const rects = getLayoutRects(page.layout);
+
+  const panelsMarkup = rects
+    .map((rect, idx) => {
+      const panel: StudioPanel | undefined = page.panels[idx];
+      if (!panel) return '';
+      const clipId = `sp-clip-${pageNumber}-${idx}`;
+
+      const bgSvg = panel.customImageUrl
+        ? `<image href="${escapeXml(panel.customImageUrl)}" x="0" y="0" width="${rect.w}" height="${rect.h}" preserveAspectRatio="xMidYMid slice"/>`
+        : renderSceneSvg(panel.scene, rect.w, rect.h, panel.customBgColor);
+
+      const charScale = Math.min(1.45, Math.max(0.85, rect.h / 280));
+      const charY = Math.round(rect.h * 0.68);
+      const c1x = posToX(panel.char1.position, rect.w, 0.27);
+      const c2x = posToX(panel.char2.position, rect.w, 0.27);
+
+      const narration = panel.narration.trim();
+      const narSvg = narration
+        ? (() => {
+            const lines = wrapText(narration.toUpperCase(), rect.w < 400 ? 30 : 58).slice(0, 2);
+            const h = lines.length * 18 + 16;
+            const w = Math.min(rect.w - 20, Math.max(180, Math.max(...lines.map((l) => l.length)) * 8.4 + 26));
+            return `
+              <rect x="${rect.x + 10}" y="${rect.y + 10}" width="${w}" height="${h}" rx="4" fill="#FEF08A" stroke="#18181B" stroke-width="3"/>
+              ${lines
+                .map(
+                  (line, li) =>
+                    `<text x="${rect.x + 21}" y="${rect.y + 29 + li * 18}" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="13.5" fill="#18181B">${escapeXml(line)}</text>`
+                )
+                .join('')}
+            `;
+          })()
+        : '';
+
+      const b1OffsetY = narration ? 56 : 16;
+      const b2OffsetY = panel.bubble1.text.trim() ? b1OffsetY + 62 : b1OffsetY;
+
+      const sfxText = panel.sfx.text.trim();
+      const sfxSvg = sfxText
+        ? `<text x="${rect.x + posToX(panel.sfx.position, rect.w, 0.24)}" y="${rect.y + Math.round(rect.h * 0.88)}" text-anchor="middle" transform="rotate(-8 ${rect.x + posToX(panel.sfx.position, rect.w, 0.24)} ${rect.y + Math.round(rect.h * 0.88)})" font-family="Bangers, Impact, sans-serif" font-size="${rect.w < 400 ? 44 : 56}" letter-spacing="2" fill="${escapeXml(panel.sfx.color || '#EF4444')}" stroke="#18181B" stroke-width="4" paint-order="stroke">${escapeXml(sfxText.toUpperCase())}</text>`
+        : '';
+
+      const isSelected = selectedPanelIdx === idx;
+      const strokeColor = isSelected ? '#E63946' : '#18181B';
+      const strokeWidth = isSelected ? 8 : 5;
+
+      return `
+        <defs>
+          <clipPath id="${clipId}">
+            <rect x="${rect.x}" y="${rect.y}" width="${rect.w}" height="${rect.h}" rx="4"/>
+          </clipPath>
+        </defs>
+        <g>
+          <g clip-path="url(#${clipId})" transform="translate(${rect.x}, ${rect.y})">
+            ${bgSvg}
+            ${renderCharacterSvg(panel.char1, c1x, charY, charScale)}
+            ${renderCharacterSvg(panel.char2, c2x, charY, charScale)}
+            ${renderStrokesSvg(panel.strokes, rect.w, rect.h)}
+          </g>
+          ${narSvg}
+          ${renderBubbleSvg(panel.bubble1, rect, b1OffsetY, panel.char1.type !== 'none' ? c1x : undefined)}
+          ${renderBubbleSvg(panel.bubble2, rect, b2OffsetY, panel.char2.type !== 'none' ? c2x : undefined)}
+          ${sfxSvg}
+          <rect x="${rect.x}" y="${rect.y}" width="${rect.w}" height="${rect.h}" rx="4" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}"/>
+        </g>
+      `;
+    })
+    .join('');
+
+  const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${PAGE_H}" width="${PAGE_W}" height="${PAGE_H}">
+  <rect width="${PAGE_W}" height="${PAGE_H}" fill="${escapeXml(page.paperColor || '#FFFDF7')}"/>
+  <text x="36" y="38" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="14" fill="#71717A" letter-spacing="1.4">${escapeXml(headerTitle.toUpperCase())}</text>
+  <text x="${PAGE_W - 36}" y="38" text-anchor="end" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="13" fill="#71717A">GIBITECA ESTÚDIO</text>
+  ${panelsMarkup}
+  <circle cx="${PAGE_W / 2}" cy="${PAGE_H - 30}" r="17" fill="#18181B"/>
+  <text x="${PAGE_W / 2}" y="${PAGE_H - 25}" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-weight="800" font-size="14" fill="#FFFFFF">${pageNumber}</text>
+</svg>`;
+
+  return svgToDataUrl(svg);
+}
+
+export function renderFullStudioComic(project: StudioProject): {
+  coverUrl: string;
+  pages: string[];
+} {
+  const coverUrl = renderStudioCoverSvg(project);
+  const headerTitle = `${project.series || 'Meu Gibi'} #${project.issueNumber || '01'}`;
+  const innerPages = project.pages.map((p, idx) => renderStudioPageSvg(p, idx + 2, headerTitle));
+  return {
+    coverUrl,
+    pages: [coverUrl, ...innerPages],
+  };
+}
+
+async function svgDataUrlToPngBlob(dataUrl: string, width: number, height: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas indisponível.'));
+        return;
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Falha ao exportar imagem da página.'));
+        },
+        'image/png',
+        0.95
+      );
+    };
+    img.onerror = () => reject(new Error('Falha ao renderizar página para exportação.'));
+    img.src = dataUrl;
+  });
+}
+
+export async function exportStudioProjectAsCbz(project: StudioProject): Promise<void> {
+  const { pages } = renderFullStudioComic(project);
+  const zip = new JSZip();
+
+  for (let i = 0; i < pages.length; i++) {
+    const isCover = i === 0;
+    const blob = await svgDataUrlToPngBlob(pages[i], isCover ? 900 : 1000, isCover ? 1350 : 1400);
+    const filename = `pagina_${String(i + 1).padStart(3, '0')}.png`;
+    zip.file(filename, blob);
+  }
+
+  const cbzBlob = await zip.generateAsync({ type: 'blob' });
+  const safeName = (project.series || 'meu-gibi')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-|-$/g, '');
+  const url = URL.createObjectURL(cbzBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeName || 'gibi'}-${project.issueNumber || '01'}.cbz`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
