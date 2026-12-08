@@ -68,12 +68,12 @@ const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome-1',
   role: 'assistant',
   text:
-    'Olá! Eu sou o **GibiBot**, seu assistente criativo com **Google Gemini Pro** integrado! Pode conversar comigo naturalmente:\n\n• **Criar um gibi completo** a partir de qualquer ideia\n• **Ter ideias** de personagens, vilões, títulos e roteiros\n• **Editar qualquer fala, cena ou quadro** na hora (ex.: *"deixa o quadro 2 mais engraçado"*)\n\nO que vamos criar hoje?',
+    'Olá! Eu sou o **Gemini** no Estúdio Gibiteca (**GibiBot**). Pode conversar comigo naturalmente como no Google Gemini:\n\n• **Criar um gibi completo em 3D** a partir de qualquer ideia\n• **Ter ideias** de personagens, vilões, títulos, piadas e roteiros\n• **Tirar dúvidas** ou **editar qualquer fala, cena ou quadro** na hora\n\nO que você quer criar ou conversar hoje?',
   suggestions: [
     'Um gato ninja chamado Kuro protegendo a pizzaria do bairro contra um robô ladrão',
     'Uma astronauta chamada Luna salvando um planeta de sorvete',
     'Um detetive investigando o sumiço do troféu na escola neon',
-    'Vamos criar juntos: me sugira 3 ideias de gibis criativos',
+    'Me sugira 3 ideias criativas de gibis para começarmos',
   ],
   timestamp: Date.now(),
 };
@@ -901,17 +901,23 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
           {/* Left: Conversational Chat Panel */}
           <div className="assistant-chat-card">
             <div className="assistant-chat-header">
-              <div className="assistant-avatar">
-                <Bot size={20} />
+              <div
+                className="assistant-avatar"
+                style={{
+                  background: 'linear-gradient(135deg, #4285F4 0%, #9B72CB 52%, #D96570 100%)',
+                  color: '#FFFFFF',
+                }}
+              >
+                <Sparkles size={20} />
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: 15.5 }}>
-                  GibiBot — Assistente Criativo
+                  Gemini • GibiBot
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                   {storyOptions.qualityMode === 'high'
-                    ? 'Gemini Pro / Flash Integrado ✨'
-                    : 'Gemini Flash Lite Integrado'}
+                    ? 'Google Gemini • Criativo & Imagens 3D ✨'
+                    : 'Google Gemini Flash • Modo Rápido'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

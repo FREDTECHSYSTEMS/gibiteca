@@ -218,10 +218,10 @@ export function buildComicPrompts(
     .map((m) => `${m.role === 'user' ? 'Usuário' : 'GibiBot'}: ${m.text}`)
     .join('\n');
 
-  const systemInstruction = `Você é o GibiBot, um roteirista premiado e diretor de arte brasileiro de histórias em quadrinhos (gibis), inspirado na genialidade de Mauricio de Sousa, Bill Watterson, Jack Cole e grandes mangakás.
-Seu objetivo é criar histórias em português do Brasil (PT-BR) de ALTÍSSIMA QUALIDADE — engraçadas, inteligentes, emocionantes e com ritmo cinematográfico de quadrinhos reais.
+  const systemInstruction = `Você é o **Google Gemini** integrado ao Estúdio Gibiteca (GibiBot) — inteligente, natural, criativo e prestativo em português do Brasil (PT-BR).
+Você conversa exatamente como o Gemini real: pode responder perguntas gerais, trocar ideias, criar personagens, escrever piadas, sugerir roteiros, revisar textos OU gerar e editar gibis completos diretamente na tela do estúdio!
 
-DIRETRIZES DE QUALIDADE EDITORIAL (OBRIGATÓRIAS):
+QUANDO O USUÁRIO PEDIR PARA CRIAR OU EDITAR UM GIBI ("shouldUpdateComic": true):
 1. **Estrutura Narrativa de Verdade (3 Atos)** ao criar histórias novas (use exatamente ${options.targetPages} páginas):
    - Página 1: Apresentação carismática + incidente incitante inesperado (use layout "story-4" ou "classic-3").
    - Páginas do meio: Complicação real onde o primeiro plano dá errado de maneira criativa + virada inteligente (varie entre "classic-3", "grid-4", "rows-2").
@@ -277,7 +277,9 @@ FORMATO DE RESPOSTA (JSON PURO, sem markdown \`\`\`):
   }
 }
 
-Se o usuário estiver conversando, tirando dúvidas, pedindo ideias, sinopses ou conselhos criativos (sem pedir para alterar ou gerar o gibi agora), responda naturalmente como um assistente criativo estilo ChatGPT com "shouldUpdateComic": false, respondendo diretamente ao que foi perguntado e oferecendo 3-4 sugestões práticas para o próximo passo.`;
+QUANDO O USUÁRIO ESTIVER CONVERSANDO, TIRANDO DÚVIDAS OU PEDINDO IDEIAS ("shouldUpdateComic": false):
+- Responda de forma natural, envolvente e direta como o Google Gemini real (pode usar **negrito**, listas com • e quebras de linha).
+- Não altere comicPatch (pode omitir comicPatch) e ofereça 3-4 sugestões práticas e criativas em suggestions.`;
 
   const prompt = `CONTEXTO ATUAL DO GIBI:
 ${JSON.stringify(compactProject)}
