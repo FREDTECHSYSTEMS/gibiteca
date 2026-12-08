@@ -80,6 +80,30 @@ async function generateWithGemini(apiKey: string, prompt: string): Promise<strin
   throw new Error(lastErr || 'Gemini Image indisponível.');
 }
 
+async function generateWithPollinationsFlux(
+  prompt: string,
+  size: '1024x1024' | '1024x1536' | '1536x1024'
+): Promise<string> {
+  const [wStr, hStr] = size.split('x');
+  const width = Number(wStr) || 1024;
+  const height = Number(hStr) || 1024;
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&model=flux&nologo=true&seed=${seed}`;
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`FLUX (${response.status})`);
+  }
+
+  const contentType = response.headers.get('content-type') || 'image/jpeg';
+  const arrayBuffer = await response.arrayBuffer();
+  const base64 = Buffer.from(arrayBuffer).toString('base64');
+  if (!base64) {
+    throw new Error('FLUX retornou imagem vazia.');
+  }
+  return `data:${contentType.split(';')[0]};base64,${base64}`;
+}
+
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -103,11 +127,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const openaiKey = (process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
 
-  if (!openaiKey && !geminiKey) {
-    res.status(503).json({ error: 'Nenhuma chave de IA configurada no servidor Vercel.' });
-    return;
-  }
-
   const size = body.size || '1024x1024';
   const errors: string[] = [];
 
@@ -129,6 +148,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     } catch (err) {
       errors.push(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  try {
+    const dataUrl = await generateWithPollinationsFlux(prompt, size);
+    res.status(200).json({ dataUrl, provider: 'flux' });
+    return;
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
   }
 
   res.status(502).json({ error: errors.join(' | ') || 'Falha ao gerar ilustração com IA.' });

@@ -64,7 +64,6 @@ import {
 import {
   askProxyComicAssistant,
   generateComicImageWithAi,
-  getSavedOpenAiKey,
 } from '../utils/openaiAssistant';
 
 const WELCOME_MESSAGE: AssistantMessage = {
@@ -189,16 +188,15 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   const [illustrateProgress, setIllustrateProgress] = useState<string | null>(null);
   const [auto3dImages, setAuto3dImages] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('gibiteca-auto-3d') === 'true';
+      const saved = localStorage.getItem('gibiteca-auto-3d');
+      return saved === null ? true : saved === 'true';
     } catch {
-      return false;
+      return true;
     }
   });
   const [hasGeneratedOnce, setHasGeneratedOnce] = useState<boolean>(Boolean(initialProject));
   const [undoStack, setUndoStack] = useState<StudioProject[]>([]);
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiKey());
-  const [openaiKey] = useState<string>(() => getSavedOpenAiKey());
-  const [aiProvider] = useState<'gemini'>('gemini');
   const [showAiConfig, setShowAiConfig] = useState<boolean>(false);
   const [keyDraft, setKeyDraft] = useState<string>(() => getSavedGeminiKey());
   const [storyOptions, setStoryOptions] = useState<GeminiStoryOptions>({
@@ -503,7 +501,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
       if (!result) {
         try {
           result = await askProxyComicAssistant(
-            aiProvider,
+            'gemini',
             trimmed,
             nextHistory,
             project,
@@ -612,17 +610,17 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
   };
 
   const build3dCoverPrompt = (proj: StudioProject): string =>
-    `Vibrant 3D animated movie style comic book cover (Pixar / DreamWorks / Spider-Verse 3D render quality), volumetric cinematic lighting, detailed 3D characters, rich 3D environment, no text, no letters, no speech bubbles. Series: "${proj.series} - ${proj.subtitle}", genre: ${proj.genre}. Setting: ${proj.cover.scene}, main character: ${proj.cover.character}. Story: ${proj.synopsis}`;
+    `Masterpiece 3D animated movie poster, Pixar and Spider-Verse 3D CGI render, ultra detailed 3D character ${proj.cover.character}, ${proj.cover.scene} environment, dramatic volumetric rim lighting, vibrant rich colors, dynamic action pose, crisp 3D depth of field, no text, no letters, no speech bubbles, theme: ${proj.series} ${proj.subtitle} ${proj.synopsis}`;
 
   const build3dPanelPrompt = (proj: StudioProject, pnl: StudioPanel): string => {
     const charDesc = [
-      pnl.char1.type !== 'none' ? `${pnl.char1.type} (${pnl.char1.mood})` : '',
-      pnl.char2.type !== 'none' ? `${pnl.char2.type} (${pnl.char2.mood})` : '',
+      pnl.char1.type !== 'none' ? `expressive 3D ${pnl.char1.type} looking ${pnl.char1.mood}` : '',
+      pnl.char2.type !== 'none' ? `expressive 3D ${pnl.char2.type} looking ${pnl.char2.mood}` : '',
     ]
       .filter(Boolean)
       .join(' and ');
-    const contextText = [pnl.narration, pnl.bubble1.text, pnl.bubble2.text].filter(Boolean).join(' / ');
-    return `Vibrant 3D animated movie style comic panel (Pixar / DreamWorks 3D CGI render), expressive 3D characters, volumetric lighting, rich depth of field, ${pnl.shot ?? 'medium'} camera shot, no text, no letters, no speech bubbles. Scene: ${pnl.scene}, prop: ${pnl.prop ?? 'none'}, atmosphere: ${pnl.effect ?? 'none'}. Characters: ${charDesc || 'expressive 3D comic characters'}. Action: ${contextText || proj.synopsis}`;
+    const contextText = [pnl.narration, pnl.bubble1.text, pnl.bubble2.text].filter(Boolean).join(' ');
+    return `Masterpiece 3D animated movie scene, Pixar and DreamWorks 3D CGI render, ${pnl.shot ?? 'medium'} camera shot, ${pnl.scene} setting, ${pnl.prop && pnl.prop !== 'none' ? pnl.prop : ''} ${pnl.effect && pnl.effect !== 'none' ? pnl.effect : ''}, volumetric lighting, vibrant colors, ${charDesc || 'expressive 3D characters'}, no text, no speech bubbles, scene: ${contextText || proj.synopsis}`;
   };
 
   const illustrateProjectIn3D = async (targetProj: StudioProject, forceOverwrite = false) => {
@@ -657,7 +655,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
         const task = tasks[cursor++];
         try {
           const dataUrl = await generateComicImageWithAi(
-            openaiKey,
+            '',
             task.prompt,
             task.kind === 'cover' ? '1024x1536' : '1024x1024'
           );
@@ -712,7 +710,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
     try {
       const isCover = assistantPreviewView === 'cover';
       if (isCover) {
-        const dataUrl = await generateComicImageWithAi(openaiKey, build3dCoverPrompt(project), '1024x1536');
+        const dataUrl = await generateComicImageWithAi('', build3dCoverPrompt(project), '1024x1536');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
@@ -721,7 +719,7 @@ export const ComicStudio: React.FC<ComicStudioProps> = ({
         }));
         onNotify('Capa ilustrada em 3D com IA!');
       } else {
-        const dataUrl = await generateComicImageWithAi(openaiKey, build3dPanelPrompt(project, activePanel), '1024x1024');
+        const dataUrl = await generateComicImageWithAi('', build3dPanelPrompt(project, activePanel), '1024x1024');
         setUndoStack((prev) => [...prev.slice(-14), project]);
         setProject((prev) => ({
           ...prev,
